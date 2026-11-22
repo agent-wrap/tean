@@ -1,5 +1,9 @@
 # First deliverable: the claim, the reader, the chapters, the gates
 
+> Superseded on 2026-11-21. The book is now thirteen interactive chapters
+> for software engineers; [BOOK.md](BOOK.md) describes it as it is. This
+> file is the original plan, kept as history.
+
 Date: 2026-10-15. Status: proposed. Code starts after this page, chapters start
 after the record exists.
 

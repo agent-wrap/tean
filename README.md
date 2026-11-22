@@ -1,7 +1,7 @@
 # tean
 
-A Lean 4 proof checker written in TypeScript, and a fifteen-chapter book
-about building it.
+A Lean 4 proof checker written in TypeScript, and an interactive
+thirteen-chapter book about building one.
 
 Lean's kernel is the part of a proof assistant that has to be right. The
 editor, the elaborator, the tactic engine and the compiler are all allowed
@@ -13,41 +13,33 @@ kernel before anything is believed.
 ## The book
 
 **Read it at [agent-wrap.github.io/tean](https://agent-wrap.github.io/tean/)**, or
-[start at book/ch01.md](book/ch01.md) in the repository. Fifteen chapters for a
-TypeScript developer who has never opened a proof assistant. Chapters 1–10
-are the theory; no Lean syntax appears before chapter 11. Each chapter
-makes one claim, names the file that backs it, and ends with a link to
-the next. [book/NOTATION.md](book/NOTATION.md) is the one-page card of
-every symbol and term, with the pronunciation of each.
+[start at book/ch01.md](book/ch01.md) in the repository. Thirteen short
+chapters for a software engineer who knows TypeScript and has never
+opened a proof assistant.
 
-### The book cites its sources, and CI resolves the citations
+The reader builds a small kernel of their own, one node and one rule at
+a time: a lambda-calculus interpreter, a type checker, an interpreter
+inside the checker, data types and recursors. In chapter 10 that kernel
+accepts a proof that a function meets its spec for every input. The
+last three chapters forge proofs against it, map what Lean's kernel
+adds, and run one Lean export file through two independent checkers.
 
-`book/rules.json` holds 37 formal rules. Each one points at four things:
+On the site every code block is live: an editor, a Run button, and the
+files it imports as tabs, all running in the browser. Chapters ask the
+reader to predict an output, to break a rule and see what gets through,
+and to fill small gaps that check themselves.
 
-- Carneiro's *The Type Theory of Lean*, by a literal anchor in the
-  vendored LaTeX source;
-- the Lean 4 kernel at githash `5045d005`, by C++ symbol;
-- this checker, by symbol in `src/`;
-- for the soundness rules, its forgery;
-- and, where this checker deliberately does not match the C++ kernel, an
-  entry in [`docs/DIVERGENCES.md`](docs/DIVERGENCES.md) arguing the
-  difference. The gate checks that list in both directions.
+All of the book's code is in `book/tryit/`. `scripts/book-sync.ts`
+writes each chapter's code blocks and outputs from those files, and
+`scripts/book-gates.ts` fails CI when a chapter differs from its
+regeneration, when an exercise's solution does not solve it, or when a
+chapter uses a term before the chapter that defines it.
 
-`scripts/book-gates.ts` runs in CI and fails the build when a citation
-does not resolve in either direction, when a chapter uses a term before
-the chapter that defines it, when a chapter runs past 250 lines of prose
-or carries more than one claim, or when a `Try it` block's printed output
-differs by a byte from what the real file prints.
-
-A citation resolves only if the cited file *defines* the cited symbol. A
-string that merely occurs somewhere in the file is not a citation, and
-the gate rejects a call site, a comment, or a longer identifier that
-happens to contain the name.
-
-**[docs/BOOK.md](docs/BOOK.md)** lists all the gates.
-**[book/RULES.md](book/RULES.md)** is the generated appendix: every rule
-in plain English, with pinned links to the thesis, the kernel source, and
-the code.
+**[docs/BOOK.md](docs/BOOK.md)** describes how the book is put together.
+**[book/RULES.md](book/RULES.md)** is the appendix for the full checker
+in `src/`: every rule, with pinned links to Carneiro's thesis, the Lean
+kernel source, and the code. A rule's citation resolves only if the
+cited file *defines* the cited symbol.
 
 ---
 
@@ -58,18 +50,16 @@ this file was committed.
 
 ### 1. Thirty seconds, no setup
 
-Each chapter's `Try it` block is a standalone file. Chapter 1's is the
-untyped lambda calculus — free variables, capture-avoiding substitution,
-and beta — in about 80 lines:
+Open [the book](https://agent-wrap.github.io/tean/) and press Run on
+any code block. Or, in a clone, run the book's own kernel on its
+capstone proof:
 
 ```sh
-bun run book/tryit/ch01.ts
-# (fun x => (f x))   free: f
-# y
-# (fun y1 => y)
+bun book/tryit/ch10-4.ts
+# double 3 == 6 : true
+# spec          : (n : Nat) -> Eq Nat (double n) (add n n)
+# theorem double_spec          : accepted
 ```
-
-It has no imports. Paste it into any TypeScript playground.
 
 ### 2. The repository
 
@@ -146,7 +136,7 @@ and `std` is the counterweight. Churn profiling attributes most of the
 where tens of millions of reduction steps unfold
 `DHashMap.Internal.Raw₀.insert` over free variables while the official
 kernel does not. That gap is the top-ranked open question about this
-checker; chapter 13 states it in those terms rather than rounding it off.
+checker, and [docs/NOTEBOOK.md](docs/NOTEBOOK.md) records it in those terms.
 
 ## Layout
 
@@ -154,13 +144,15 @@ checker; chapter 13 states it in those terms rather than rounding it off.
   inductive validation, quotients
 - `src/export/` the NDJSON parser for `lean4export` files
 - `src/checker.ts`, `src/main.ts` declaration admission and the CLI
-- `book/` fourteen chapters, the rule registry, the notation card, the
-  forgeries, the runnable `Try it` files
+- `book/` thirteen chapters, their code in `book/tryit/`, the rule
+  registry, the notation card, the forgeries
+- `scripts/sandbox/` the in-browser editor and runner the site uses
 - `docs/NOTEBOOK.md` the measurement record. Every number in every
   document in this repository traces to an entry here.
 - `docs/DIVERGENCES.md` every deliberate behavioural difference from the
   C++ kernel, with its reasoning and its evidence
-- `docs/PLAN.md` the book's claim, reader, exit tasks, and gates
+- `docs/BOOK.md` how the book is put together and gated
+- `docs/PLAN.md` the original plan for the book, kept as history
 
 ---
 

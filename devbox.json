@@ -12,7 +12,7 @@
       "check": ["bun check"],
       "test":  ["bun test"],
       "arena": ["bun run arena"],
-      "site":  ["mdbook build"]
+      "site":  ["bun run book:site"]
     }
   }
 }

@@ -5,3 +5,4 @@ vendor/
 .stryker-tmp/
 reports/
 site/
+book/sandbox/

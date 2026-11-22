@@ -961,3 +961,69 @@ of what each exercise ran before this entry:
 - A scratch script splices each exercise file and its real output into
   the chapter's two fences; the try-it gate then has nothing to object
   to. Not committed: it is three lines of regex and belongs nowhere.
+
+## 2026-11-21 — The book becomes a course: 13 live chapters, one kernel
+
+Asked: is the book a way to learn how Lean's kernel is built, for a
+software engineer who wants to verify software? Reviewed all fifteen
+chapters against that, with ix.dev/blaze as the model for structure.
+
+Found:
+
+- The build stopped at chapter 6. Chapters 7–10 each used a separate toy
+  model (`ArgType`, field types as strings, a recursor type built by
+  string concatenation) and chapter 11 imported `src/`.
+- No program was ever proved against a spec. The only proof checked was
+  modus ponens.
+- Chapters 12, 13 and 15 reported on this repository, not on kernels.
+
+Decided with the user: delete the conventions and benchmark chapters,
+keep export-reading and the arena as "many checkers, one proof", carry
+one kernel through, add a verified program, short steps with live code.
+
+Done:
+
+- One teaching kernel, `book/tryit/kernel3.ts` (324 lines) over
+  `terms.ts` (188): infer, defEq, whnf with beta/delta/iota, inductive
+  types with parameters and indices, positivity, the universe bound,
+  derived recursors. Two earlier stages, `kernel1.ts` (69) and
+  `kernel2.ts` (121).
+- It derives `Nat.rec` and `Eq.rec`, decides `2 + 3 == 5`, and accepts
+  `double n = n + n` for every n, by induction, with `congr`, `symm`,
+  `trans` and `succ_add` all proved inside it. No axioms.
+- With `rules.positivity = false` it accepts a proof of `False` in four
+  declarations. With `rules.checkArg = false` it accepts `2 = 3`.
+- It reads lean4export lines for the nodes it has. The same lines go
+  through `src/` in the browser and the two agree, on a good file and a
+  tampered one.
+- Live sandbox: CodeMirror + sucrase + a Web Worker, 0.72 MB minified.
+  The real checker bundles to 73 KB. `scripts/book-sync.ts` writes every
+  code block and output in the chapters from the files.
+- Command: headless Chrome over the built site, clicking Run on every
+  block and then "Show a solution" and Run on every exercise.
+  Result: 55 of 55 blocks give the chapter's output or "✓ solved"
+  (7, 6, 3, 5, 5, 3, 4, 5, 3, 6, 4, 0, 4 per chapter).
+- Gates rewritten for the new shape: 13 chapters, 37 rules, 40 terms.
+
+One bug the browser run found that `bun` could not: the sandbox resolved
+`import … from "./x.ts"` but not a bare `import "./x.ts"`, so chapter 9's
+first block could not find `nat.ts`.
+
+Open:
+
+- No reader has worked through this version. Whether it teaches is
+  unmeasured.
+- Closed the same day: the sandbox type checks. The TypeScript
+  compiler runs in a worker (4.2 MB, 1.2 MB gzipped, loaded on first
+  edit or run), errors are underlined and listed, and a run is never
+  blocked. A gate holds every `tryit/` file clean under the same
+  checker: 0 problems, 217 ms cold in bun, 87 ms after one edit.
+- Exercises carry `TODO` on each line to change; the sandbox tints
+  them and a gate requires the marker. The editor is up to 1080px wide
+  and wraps long lines.
+- Closed the same day: `kernel3.ts` keeps binder names by depth, so a
+  refusal raised under a binder in `infer` prints outer variables by
+  name. `kernel1.ts` and `kernel2.ts` still print `#n` there; no
+  chapter output shows one.
+- External links checked by hand: 43 of 44 return 200. The DOI link
+  for Dybjer (chapter 8) returns 403 to scripts.

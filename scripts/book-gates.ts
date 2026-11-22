@@ -3,43 +3,47 @@
  * every failure names its file. Run: bun run scripts/book-gates.ts
  *
  * Gates:
- *  1. Fifteen chapters exist, each at most 250 lines.
- *  2. Exactly one Claim per chapter, each chapter ends with a link to the
- *     next by its real title and filename, and every "Chapter N" mention
- *     points at a chapter that exists.
- *  3. Every chapter's claim names an evidence file (and a string that
- *     must appear in it): <!-- gate:claim-test path[::grep] -->
- *  4. Every `Try it` block equals its file under book/tryit/, runs, and
- *     prints exactly the chapter's expected output.
- *  5. The rule registry (book/rules.json) resolves totally: src symbols,
+ *  1. Thirteen chapters exist, each at most 250 lines of prose.
+ *  2. Each chapter ends with a link to the next by its real title and
+ *     filename, and every "Chapter N" mention points at a chapter that
+ *     exists.
+ *  3. Code: every chapter equals its own regeneration by
+ *     scripts/book-sync.ts, so each code block is the file it names and
+ *     each output is what that file prints. Every exercise starts
+ *     unsolved and its solution solves it. An exercise marks the lines
+ *     to change with TODO (the sandbox tints them) and its solution has
+ *     none left. Every chapter but the map (chapter 12) has something to
+ *     run and something to solve. Every file in book/tryit/ is clean
+ *     under the type checker the sandbox runs in the browser.
+ *  4. The rule registry (book/rules.json) resolves totally: src symbols,
  *     vendored kernel symbols, vendored thesis anchors, forgery artifacts
  *     and their flags in tests/forgery.test.ts and src/kernel/weaken.ts,
  *     and — for a rule marked `divergence` — a heading naming it in the
  *     divergences document.
- *  6. Rule citations: every [R: ID] in book/ and src/ exists in the
- *     registry; every registry rule is cited by at least one chapter.
- *  7. No forward references: each term in book/terms.json first occurs in
+ *  5. Rule citations: every [R: ID] in book/ and src/ exists in the
+ *     registry, and in a chapter it links to its own appendix anchor.
+ *  6. No forward references: each term in book/terms.json first occurs in
  *     or after its defining chapter.
- *  8. The appendix: book/RULES.md equals a fresh generation from the
- *     registry, every chapter citation is a link whose target is its own
- *     RULES.md anchor, and no citation is left unlinked.
- *  9. The notation card: book/NOTATION.md equals a fresh generation from
- *     book/terms.json.
+ *  7. The generated pages are fresh: book/RULES.md from the registry,
+ *     book/NOTATION.md from book/terms.json, book/SUMMARY.md from the
+ *     chapter headings.
  *
  * Reference scanning is wrap-aware: chapters are scanned as joined text,
- * so a citation broken across a line wrap is still found (and a stray
- * half-citation still fails).
+ * so a citation broken across a line wrap is still found.
  *
- * Gate 5 needs the vendored sources, which are not committed. On a fresh
+ * Gate 4 needs the vendored sources, which are not committed. On a fresh
  * clone this script says so in one line and stops, rather than reporting
  * every unresolvable citation as a separate failure.
  */
-import { readFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import ts from "typescript";
+import { makeChecker, collectLibs } from "./sandbox/typecheck.ts";
+import { readLib } from "./sandbox/libs.ts";
 import { basename } from "node:path";
 import { generateRulesAppendix, loadRegistry } from "./gen-rules-appendix.ts";
 import { generateNotationCard, loadTerms } from "./gen-notation-card.ts";
 import { generateSummary } from "./gen-summary.ts";
+import { sync, markers, runFile } from "./book-sync.ts";
 
 // A fresh clone has no vendor/. Without it every registry citation fails
 // at once, which reads like a broken project rather than a missing step.
@@ -60,7 +64,7 @@ function read(path: string): string {
   return readFileSync(path, "utf8");
 }
 
-const CHAPTER_COUNT = 15;
+const CHAPTER_COUNT = 13;
 const chapterPaths = Array.from({ length: CHAPTER_COUNT }, (_, i) => `book/ch${String(i + 1).padStart(2, "0")}.md`);
 
 interface Chapter {
@@ -73,9 +77,9 @@ interface Chapter {
 }
 
 /** The cap is on PROSE, which is what a reader has to hold in their head.
- *  An exercise is held to its own standard — it must typecheck, run, and
- *  print what the chapter says — so counting its lines here would only
- *  push authors toward smaller exercises. */
+ *  Code blocks are generated from files and held to their own standard
+ *  (gate 3), so counting their lines here would only push authors toward
+ *  showing less code. */
 const PROSE_CAP = 250;
 const stripFences = (s: string): string => s.replace(/```[\s\S]*?```/g, "");
 
@@ -107,12 +111,10 @@ for (const [i, path] of chapterPaths.entries()) {
   });
 }
 
-// Gate 2: one claim, a resolving next-chapter link, and no dangling
+// Gate 2: a resolving next-chapter link, and no dangling
 // cross-reference. The link is checked as a link, not as prose: a chapter
 // that renames itself breaks the previous chapter's footer, and CI says so.
 for (const ch of chapters) {
-  const claims = (ch.text.match(/\*\*Claim\.\*\*/g) ?? []).length;
-  if (claims !== 1) fail(`${ch.path} has ${claims} **Claim.** blocks (must be exactly 1)`);
   if (ch.num < CHAPTER_COUNT) {
     const next = chapters.find((c) => c.num === ch.num + 1);
     if (next !== undefined) {
@@ -127,61 +129,52 @@ for (const ch of chapters) {
   }
 }
 
-// Gate 3: the claim's evidence resolves.
+// Gate 3: the code in a chapter is the code in book/tryit/, and it does
+// what the chapter says. book-sync.ts regenerates every marked block and
+// every output; a chapter that differs from its regeneration is stale.
+const MAP_CHAPTER = 12; // "What Lean adds": a map, with nothing to run
 for (const ch of chapters) {
-  const m = /<!-- gate:claim-test ([^ ]+?)(?:::(.+?))? -->/.exec(ch.text);
-  if (m === null) {
-    fail(`${ch.path} has no gate:claim-test comment`);
+  let fresh: string;
+  try {
+    fresh = sync(ch.text);
+  } catch (err) {
+    fail(`${ch.path}: ${(err as Error).message}`);
     continue;
   }
-  const [, path, grep] = m;
-  if (path === undefined || !existsSync(path)) {
-    fail(`${ch.path} claim-test file missing: ${path ?? "?"}`);
-    continue;
+  if (fresh !== ch.text) fail(`${ch.path} is stale against book/tryit (run: bun run scripts/book-sync.ts)`);
+  const marked = markers(ch.text);
+  for (const [kind, path] of marked) {
+    if (kind !== "exercise") continue;
+    const solution = path.replace(/\.ts$/, ".solution.ts");
+    const source = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+    try {
+      if (!source(path).includes("TODO")) fail(`${path} has no TODO marking where to type`);
+      if (source(solution).includes("TODO")) fail(`${solution} still has a TODO in it`);
+      const before = runFile(path);
+      if (!before.includes("✗")) fail(`${path} does not start unsolved (no ✗ in its output)`);
+      const after = runFile(solution);
+      if (!after.includes("✓") || after.includes("✗")) fail(`${solution} does not solve the exercise`);
+    } catch (err) {
+      fail((err as Error).message);
+    }
   }
-  if (grep !== undefined && !read(path).includes(grep)) {
-    fail(`${ch.path} claim-test: "${grep}" not found in ${path}`);
+  if (ch.num !== MAP_CHAPTER) {
+    if (!marked.some(([k]) => k === "live")) fail(`${ch.path} has nothing to run`);
+    if (!marked.some(([k]) => k === "exercise")) fail(`${ch.path} has no exercise`);
   }
 }
 
-// Gate 4: Try it blocks match their files, run, and print what they say.
-for (const ch of chapters) {
-  const m = /<!-- gate:tryit ([^ ]+) -->/.exec(ch.text);
-  if (m === null) {
-    fail(`${ch.path} has no gate:tryit comment`);
-    continue;
-  }
-  const tryitPath = m[1] ?? "";
-  if (!existsSync(tryitPath)) {
-    fail(`${ch.path} tryit file missing: ${tryitPath}`);
-    continue;
-  }
-  const fence = /## Try it\n\n```ts\n([\s\S]*?)\n```/.exec(ch.text);
-  if (fence === null) {
-    fail(`${ch.path} has no \`\`\`ts fence under ## Try it`);
-    continue;
-  }
-  const fileBody = read(tryitPath).replace(/\n$/, "");
-  if ((fence[1] ?? "") !== fileBody) {
-    fail(`${ch.path} Try-it fence differs from ${tryitPath}`);
-    continue;
-  }
-  const expected = /Expected output:\n\n```text\n([\s\S]*?)\n```/.exec(ch.text);
-  if (expected === null) {
-    fail(`${ch.path} has no Expected output block`);
-    continue;
-  }
-  const run = spawnSync("bun", [tryitPath], { encoding: "utf8" });
-  if (run.status !== 0) {
-    fail(`${tryitPath} exited ${run.status}: ${run.stderr.slice(0, 200)}`);
-    continue;
-  }
-  if (run.stdout.replace(/\n$/, "") !== (expected[1] ?? "")) {
-    fail(`${tryitPath} output differs from ${ch.path} Expected output`);
-  }
+// The sandbox type-checks in the browser with scripts/sandbox/typecheck.ts.
+// Every snippet must be clean under it, or a reader sees errors in code
+// they have not touched.
+{
+  const dir = new URL("../book/tryit/", import.meta.url);
+  const files: Record<string, string> = {};
+  for (const name of readdirSync(dir)) if (name.endsWith(".ts")) files[`tryit/${name}`] = readFileSync(new URL(name, dir), "utf8");
+  for (const p of makeChecker(ts, collectLibs(readLib))(files)) fail(`${p.path}:${p.line}:${p.col} sandbox type error: ${p.message}`);
 }
 
-// Gate 5: the registry resolves totally.
+// Gate 4: the registry resolves totally.
 interface Cite {
   file: string;
   symbol?: string;
@@ -276,12 +269,11 @@ for (const doc of divergenceDocs) {
   }
 }
 
-// Gate 6: citations in both directions.
-const citedInChapters = new Set<string>();
+// Gate 5: every citation names a registered rule. The appendix lists
+// every rule, so a chapter cites one only where the reader needs it.
 for (const ch of chapters) {
   for (const m of ch.joined.matchAll(/\[R: ([A-Z0-9-]+)\]/g)) {
     const id = m[1] ?? "";
-    citedInChapters.add(id);
     if (!ruleIds.has(id)) fail(`${ch.path} cites unknown rule [R: ${id}]`);
   }
 }
@@ -291,11 +283,8 @@ for (const f of srcFiles) {
     if (!ruleIds.has(m[1] ?? "")) fail(`${f} cites unknown rule [R: ${m[1] ?? ""}]`);
   }
 }
-for (const id of ruleIds) {
-  if (!citedInChapters.has(id)) fail(`rule ${id} is cited by no chapter`);
-}
 
-// Gate 7: no forward references.
+// Gate 6: no forward references.
 // Chapter titles are exempt: a title names its own subject, so the
 // heading "Chapter 8 — Structures and projections" must not count as a
 // use of "structure".
@@ -325,7 +314,7 @@ for (const [term, entry] of Object.entries(terms)) {
   }
 }
 
-// Gate 8: the appendix is fresh, and every citation is a link to its own
+// Gate 7: the appendix is fresh, and every citation is a link to its own
 // anchor (the registry's reader-facing face; see book/RULES.md).
 const appendixPath = "book/RULES.md";
 if (!existsSync(appendixPath)) {
@@ -333,9 +322,8 @@ if (!existsSync(appendixPath)) {
 } else if (read(appendixPath) !== generateRulesAppendix(loadRegistry())) {
   fail(`${appendixPath} is stale (run: bun run scripts/gen-rules-appendix.ts)`);
 }
-// Prose only: inside a `Try it` block a rule tag is a source comment, in
+// Prose only: inside a code block a rule tag is a source comment, in
 // the same style src/ uses, and markdown links do not belong in code.
-// Gate 6 above still requires those tags to name a real rule.
 for (const ch of chapters) {
   for (const m of ch.prose.matchAll(/\[R: ([A-Z0-9-]+)\]\(([^)]*)\)/g)) {
     const id = m[1] ?? "";
@@ -349,34 +337,7 @@ for (const ch of chapters) {
   }
 }
 
-// Gate 9: a Try-it file uses no grammar node before the chapter that
-// introduces it. Gate 6 catches words in prose; this catches the code —
-// chapter 1 once encoded a bound variable as a const and no gate noticed.
-// Only kinds that name a node of the kernel grammar are listed; an
-// exercise may invent kinds of its own for its own data.
-const NODE_CHAPTER: Record<string, number> = {
-  var: 1, lam: 1, app: 1,
-  bvar: 2, fvar: 2,
-  base: 3, arrow: 3,
-  sort: 4, const: 4, pi: 4,
-  let: 5,
-  proj: 8,
-  lit: 11,
-};
-for (const ch of chapters) {
-  const m = /<!-- gate:tryit ([^ ]+) -->/.exec(ch.text);
-  const tryitPath = m?.[1] ?? "";
-  if (!existsSync(tryitPath)) continue;
-  for (const k of read(tryitPath).matchAll(/kind: "([a-z]+)"/g)) {
-    const kind = k[1] ?? "";
-    const owner = NODE_CHAPTER[kind];
-    if (owner !== undefined && owner > ch.num) {
-      fail(`${tryitPath} uses node kind "${kind}", which chapter ${owner} introduces`);
-    }
-  }
-}
-
-// Gate 10: the notation card is a fresh generation from the term table.
+// ...the notation card is a fresh generation from the term table...
 const notationPath = "book/NOTATION.md";
 if (!existsSync(notationPath)) {
   fail(`${notationPath} missing (run: bun run scripts/gen-notation-card.ts)`);
@@ -384,7 +345,7 @@ if (!existsSync(notationPath)) {
   fail(`${notationPath} is stale (run: bun run scripts/gen-notation-card.ts)`);
 }
 
-// Gate 11: the site's table of contents is a fresh generation from the
+// ...and the site's table of contents is a fresh generation from the
 // chapters' own headings. mdBook treats SUMMARY.md as the truth, so a
 // stale entry would build a stub page instead of failing.
 const summaryPath = "book/SUMMARY.md";

@@ -2,6 +2,7 @@
   "entry": [
     "src/main.ts",
     "scripts/*.ts",
+    "scripts/sandbox/*.ts",
     "tests/**/*.test.ts"
   ],
   "project": [
@@ -11,5 +12,8 @@
   ],
   "ignoreDependencies": [
     "@stryker-mutator/command-runner"
+  ],
+  "ignoreBinaries": [
+    "mdbook"
   ]
 }

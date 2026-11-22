@@ -22,7 +22,16 @@ after = ["links"]
 command = "bun run scripts/mdbook-links.ts"
 after = ["links"]
 
+# <!-- live: … --> and <!-- exercise: … --> blocks become editors that
+# run in the reader's browser (scripts/sandbox/). Build the two scripts
+# first: bun run book:sandbox
+[preprocessor.sandbox]
+command = "bun run scripts/mdbook-sandbox.ts"
+before = ["links"]
+
 [output.html]
+additional-js = ["book/sandbox/sandbox.js"]
+additional-css = ["scripts/sandbox/sandbox.css"]
 default-theme = "light"
 preferred-dark-theme = "navy"
 git-repository-url = "https://github.com/agent-wrap/tean"

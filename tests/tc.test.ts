@@ -188,7 +188,7 @@ describe("structures and projections", () => {
 });
 
 // Conventions the kernel fixes below the level of the published theory,
-// and that a derive-and-compare checker must reproduce (book chapter 12).
+// and that a derive-and-compare checker must reproduce (docs/NOTEBOOK.md).
 describe("kernel naming conventions", () => {
   test("appendAfter inserts an underscore: u becomes u_1, not u1", () => {
     expect(Name.simple("u").appendAfter(1).toString()).toBe("u_1");

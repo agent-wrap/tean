@@ -13,15 +13,25 @@
     "check:suppressions": "./scripts/check-suppressions.sh",
     "book:gates": "bun run scripts/book-gates.ts",
     "verify": "bun check && bun run lint && bun test && bun run check:types-coverage && bun run check:dead-code && bun run check:suppressions && bun run book:gates",
-    "check:mutation": "stryker run"
+    "check:mutation": "stryker run",
+    "book:sandbox": "bun build scripts/sandbox/sandbox.ts --outfile book/sandbox/sandbox.js --target browser --minify && bun build scripts/sandbox/kernel-entry.ts --outfile book/sandbox/tean-kernel.js --target browser --minify --define 'process.env.TEAN_DEBUG_CHURN=\"0\"' && bun build scripts/sandbox/typecheck-worker.ts --outfile book/sandbox/typecheck.js --target browser --minify && bun run scripts/sandbox/libs.ts",
+    "book:site": "bun run book:sandbox && mdbook build"
   },
   "devDependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
+    "@lezer/highlight": "^1.2.5",
     "@stryker-mutator/core": "^10.0.0",
     "@types/bun": "latest",
+    "codemirror": "^6.0.2",
     "eslint": "^10.12.0",
     "fast-check": "^4.10.2",
     "jiti": "^2.7.0",
     "knip": "^6.41.0",
+    "sucrase": "^3.35.1",
     "type-coverage": "^2.30.4",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.71.2"

@@ -3,15 +3,15 @@
     "The rule registry: the spine of the book (see book/README.md).",
     "Every rule maps one formal rule to the exact code that implements it.",
     "scripts/book-gates.ts fails the build when any citation does not",
-    "resolve, when a chapter cites an unknown rule, or when a registered",
-    "rule is cited by no chapter. `thesis` cites Carneiro, The Type Theory",
+    "resolve or when a chapter cites an unknown rule. Every rule is listed",
+    "in the generated appendix, book/RULES.md. `thesis` cites Carneiro, The Type Theory",
     "of Lean, by a literal anchor string in the vendored LaTeX source.",
     "`kernel` cites the Lean 4 kernel (githash 5045d005) by a symbol that",
     "must appear in the vendored file. `src` cites this checker the same",
     "way. `thesis: null` means the rule is a kernel extension that the",
     "thesis does not model; `note` says what it is instead.",
     "`forgery` names the weakening flag and artifact of the negative-space",
-    "demonstration in tests/forgery.test.ts (book chapter 14).",
+    "demonstration in tests/forgery.test.ts (book chapter 11).",
     "`divergence` marks a deliberate behavioural difference from the",
     "C++ kernel; the named doc must carry a heading for the rule."
   ],
@@ -548,7 +548,7 @@
       "name": "the definition value check",
       "kind": "wellformedness",
       "statement": "def c : A := e is admissible when |- e : A' and A' == A",
-      "meaning": "A definition's value must have the declared type, up to definitional equality. The profiles of chapter 11 land inside the equality work this check drives.",
+      "meaning": "A definition's value must have the declared type, up to definitional equality. Chapter 7 writes it; most of a real kernel's running time is spent in the equality this check asks for.",
       "thesis": {
         "file": "vendor/lean-type-theory/axioms.tex",
         "anchor": "Definitions ($\\delta$ reduction)"
@@ -567,7 +567,7 @@
       "name": "theorems prove propositions",
       "kind": "wellformedness",
       "statement": "thm c : A := e is admissible only when A : Prop",
-      "meaning": "A theorem's type must be a proposition. This is hygiene, not soundness: the value is still checked, so no forgery follows from dropping it. The forgery gate shows the weakened kernel accepting the file; chapter 12 argues why nothing false follows.",
+      "meaning": "A theorem's type must be a proposition. This is hygiene, not soundness: the value is still checked, so no forgery follows from dropping it. The forgery gate shows the weakened kernel accepting the file; chapter 11 explains the difference between the two kinds of rule.",
       "thesis": null,
       "note": "Not in the thesis, which has only definitions and primitive constants. It is a Lean convention: a theorem's value is a proof, so the elaborator may check it asynchronously and the compiler erases it. The kernel itself still stores and unfolds that value.",
       "kernel": {

@@ -50,15 +50,10 @@
       "say": "T to U",
       "gloss": "The type of a function that takes a T and returns a U. From chapter 4 on, the pi type whose result does not mention the argument."
     },
-    "derivation": {
-      "chapter": 3,
-      "say": "derivation",
-      "gloss": "A tree of judgments, each the conclusion of a rule whose premises sit above it. The checker's recursion is one of these written as a call stack."
-    },
     "Curry–Howard": {
-      "chapter": 4,
+      "chapter": 5,
       "say": "curry howard",
-      "gloss": "Propositions are types and proofs are terms, so a proof checker is a type checker. Not a metaphor: proof irrelevance is a rule about terms."
+      "gloss": "Propositions are types and proofs are terms, so a proof checker is a type checker."
     },
     "de Bruijn": {
       "chapter": 2,
@@ -106,32 +101,21 @@
       "chapter": 4,
       "symbol": "Sort 0, Sort 1, …",
       "say": "sort zero, sort one",
-      "gloss": "The tower of universes. Sort 0 is Prop (propositions); Sort 1 is Type (data types); Sort (l+1) holds Sort l."
+      "gloss": "Sort 0 is Prop (propositions), Sort 1 is Type (data types), and Sort n has type Sort (n+1)."
     },
     "imax": {
       "chapter": 4,
       "symbol": "imax(l₁, l₂)",
       "say": "eye-max of ell-one and ell-two",
-      "gloss": "The level of a function type. Collapses to 0 when the result is a proposition, however large the domain."
-    },
-    "impredicativ": {
-      "chapter": 4,
-      "say": "impredicativity",
-      "gloss": "A proposition may quantify over all propositions and stay a proposition. True of Prop only; the data rungs are predicative."
-    },
-    "reduces to": {
-      "chapter": 5,
-      "symbol": "e ⇝ e′",
-      "say": "e reduces to e-prime",
-      "gloss": "One computation step. The rules are beta, zeta, delta, iota, and the primitives of chapters 10 and 11."
+      "gloss": "The level of a function type. It is 0 when the result is a proposition, however large the input."
     },
     "weak head normal form": {
-      "chapter": 5,
+      "chapter": 6,
       "say": "weak head normal form",
       "gloss": "Reduce at the head until the head is a binder, a sort, or stuck — and stop. Never under a binder, never an argument."
     },
     "whnf": {
-      "chapter": 5,
+      "chapter": 6,
       "say": "double-you-h-n-f",
       "gloss": "The usual abbreviation for weak head normal form, and the name of the function that computes it."
     },
@@ -141,83 +125,73 @@
       "gloss": "Apply a function: substitute the argument into the body."
     },
     "delta": {
-      "chapter": 5,
+      "chapter": 6,
       "say": "delta",
       "gloss": "Unfold a constant that has a definition, substituting the use site's universe levels into its value."
     },
     "zeta": {
-      "chapter": 5,
+      "chapter": 12,
       "say": "zeta",
       "gloss": "Inline a let-bound name. A let is shared text, not an abstraction barrier."
     },
     "definitionally equal": {
-      "chapter": 6,
+      "chapter": 7,
       "symbol": "a == b",
       "say": "a is definitionally equal to b",
       "gloss": "Equal up to computation. This is structural typing with programs inside the shapes, so deciding it means running them."
     },
     "definitional equality": {
-      "chapter": 6,
+      "chapter": 7,
       "say": "definitional equality",
-      "gloss": "The relation above, as a noun. Sound but incomplete, and — because of proof irrelevance — not transitive."
+      "gloss": "The relation above, as a noun. Decided by the kernel alone, with no proof. Sound but incomplete: some true equalities need a proof."
     },
     "proof irrelevance": {
-      "chapter": 6,
+      "chapter": 7,
       "say": "proof irrelevance",
-      "gloss": "Any two proofs of one proposition are definitionally equal. The source of both warts in the line above."
-    },
-    "conversion rule": {
-      "chapter": 6,
-      "say": "the conversion rule",
-      "gloss": "The typing rule that calls definitional equality: an argument's type must match the function's domain up to computation."
+      "gloss": "Any two proofs of one proposition are definitionally equal. A proof matters only by existing."
     },
     "eta": {
-      "chapter": 6,
+      "chapter": 7,
       "say": "eta",
-      "gloss": "A function equals its own one-step wrapper: f == fun x => f x. Chapter 8 adds the version for records."
+      "gloss": "A function equals its own one-step wrapper: f == fun x => f x. Chapter 12 lists the version for records."
     },
     "inductive type": {
-      "chapter": 7,
+      "chapter": 8,
       "say": "inductive type",
       "gloss": "A data type declared by the input file: a name, some constructors, their types. The kernel reviews it before accepting."
     },
     "telescope": {
-      "chapter": 7,
+      "chapter": 8,
       "say": "telescope",
       "gloss": "A chain of binders where each type may mention the variables before it. A constructor's type is one."
     },
     "parameter": {
-      "chapter": 7,
+      "chapter": 8,
       "say": "parameter",
       "gloss": "An argument of the declared type that is fixed across every constructor — a list's element type, for instance."
     },
     "positivity": {
-      "chapter": 7,
+      "chapter": 8,
       "say": "strict positivity",
       "gloss": "The declared type may appear as the result of a constructor argument's type, never to the left of an arrow inside it."
     },
-    "subsingleton": {
-      "chapter": 7,
-      "say": "subsingleton",
-      "gloss": "A proposition with one constructor whose every field is forced by the result type. Nothing about it can vary."
-    },
     "projection": {
-      "chapter": 8,
+      "chapter": 12,
       "symbol": "s.i",
       "say": "s dot i",
-      "gloss": "Field i of a structure value. Typed by walking the constructor's telescope; reduces only against a literal constructor application."
+      "gloss": "Field i of a structure value. Reduces only when the value is a constructor application."
     },
     "structure": {
-      "chapter": 8,
+      "chapter": 12,
       "say": "structure",
-      "gloss": "A data type with exactly one constructor. Earns field access and two extra definitional equalities.",
+      "gloss": "A data type with exactly one constructor and no indices. Gets field access and one extra definitional equality.",
       "gate": false,
       "gateNote": "An ordinary English word as well as a technical one: chapter 6 says \"union-find structure\" in the everyday sense. The forward-reference gate cannot tell word senses apart, so this entry is card-only."
     },
     "recursor": {
       "chapter": 9,
       "say": "recursor",
-      "gloss": "The constant the kernel gives back for a data type: `reduce` for that type, whose type is its induction principle."
+      "gloss": "The constant the kernel derives for a data type: `reduce` for that type, and its induction principle."
     },
     "motive": {
       "chapter": 9,
@@ -241,23 +215,23 @@
       "gloss": "The recursor's computation rule: applied to a constructor, select that constructor's minor premise and recurse."
     },
     "K-like": {
-      "chapter": 10,
+      "chapter": 12,
       "say": "K-like reduction",
-      "gloss": "Fire iota on a subsingleton proof without inspecting it — guarded by a definitional-equality check that is itself a soundness rule."
+      "gloss": "Fire iota on any proof of a one-constructor proposition such as Eq a a, without inspecting it. Guarded by a type check."
     },
     "quotient": {
-      "chapter": 10,
+      "chapter": 12,
       "symbol": "Quot r",
       "say": "quote r",
       "gloss": "The type where r-related elements are identified. Four kernel-built constants and one computation rule."
     },
     "NDJSON": {
-      "chapter": 11,
+      "chapter": 13,
       "say": "en-dee JSON",
       "gloss": "Newline-delimited JSON: the export format, one object per line, with growing tables of names, levels and expressions."
     },
     "lean4export": {
-      "chapter": 11,
+      "chapter": 13,
       "say": "lean-four-export",
       "gloss": "The tool that writes a checked Lean library out in that format, including the githash of the kernel that checked it."
     }
