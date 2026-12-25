@@ -9,7 +9,8 @@ export const lines: string[] = [
   '{"in":3,"str":{"pre":0,"str":"mp"}}',
   '{"in":4,"str":{"pre":0,"str":"f"}}',
   '{"in":5,"str":{"pre":0,"str":"x"}}',
-  // expressions: index 0 is Sort 0, and level 0 is zero, never written down
+  // expressions: a sort points into the table of levels, where index 0 is
+  // the level 0, also never written down. So this line is Sort 0, or Prop.
   '{"ie":0,"sort":0}',
   '{"axiom":{"name":1,"levelParams":[],"type":0,"isUnsafe":false}}', // axiom A : Prop
   '{"axiom":{"name":2,"levelParams":[],"type":0,"isUnsafe":false}}', // axiom B : Prop

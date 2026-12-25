@@ -1,0 +1,26 @@
+== recall
+? The kernel accepts a theorem. What does that mean?
+- The statement is true, whatever else is in the environment :: If one of the axioms is false, a false statement can be accepted.
+- The program it talks about has been tested :: Nothing was tested. A proof is not a run.
++ The statement follows from the axioms in the environment :: So the list of axioms is part of what you read.
+? Beta fires on `(fun => body) a`. Which index of `body` does `a` replace?
++ `#0`, counted as `#1` under one more binder, and so on :: The variable is the index equal to the depth.
+- Every `#0`, wherever it stands :: Under another `fun`, `#0` is that `fun`'s variable.
+- The largest index :: The largest ones point outside the term. They drop by one.
+== check
+? What does `whnf` do to `succ (add2 zero)`?
++ Nothing :: The head is `succ`. It has no value, so the head is settled.
+- Turns it into `succ (succ (succ zero))` :: That is the full normal form. `whnf` does not look inside an argument.
+- Unfolds `add2` once :: `add2` is not at the head. `succ` is.
+? What is the first step of `twice succ zero`?
+- Beta, because `twice` is a function :: It is a name. Beta needs a `fun` at the head, and there is none yet.
++ Delta, which replaces `twice` by its value :: That puts a `fun` at the head, and then beta can fire.
+- None, it is already in whnf :: `twice` has a value, so the head can still move.
+? In chapter 3 a name was only a name. What about `two` in this chapter?
++ It stands for its value, and delta may replace it :: It works like a type alias in TypeScript, for terms of any kind.
+- The same: `two` equals nothing but itself :: That holds for `zero`, which has no value. `two` has one.
+- It is a variable, and may change later :: A definition is fixed when it is accepted. Nothing reassigns it.
+? Why does `whnf` have no cap on its steps?
+- It stops at every `fun` :: Not enough: the looping program has a call at its head, at every step.
+- Its programs are short :: Short programs can loop. Chapter 1's does.
++ The terms were type checked first, and those stop :: The looping program is refused by `infer`, so it never gets here.

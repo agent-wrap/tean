@@ -23,11 +23,11 @@ export interface Inductive {
 type Decl =
   | { kind: "axiom"; type: Expr }
   | { kind: "def"; type: Expr; value: Expr }
-  | { kind: "rec"; ind: Inductive };
+  | { kind: "rec"; ind: Inductive; large: boolean }; // large: may it build data?
 
 export const env = new Map<string, Decl>();
 
-// Every check that can be switched off, for chapter 11. Leave them on.
+// Five checks that can be switched off, for chapter 11. Leave them on.
 export const rules = { checkArg: true, positivity: true, universe: true, proofIrrelevance: true, eta: true };
 
 // Types of free variables, while a telescope is open (chapter 8).
@@ -112,7 +112,7 @@ function typeOfConst(name: string, level?: number): Expr {
   if (d === undefined) return refuse(`${name} is not in the environment`);
   if (d.kind !== "rec") return d.type;
   const u = level ?? 0;
-  if (u > 0 && !eliminatesAnywhere(d.ind)) return refuse(`${name} may only build proofs: ${d.ind.name} is a proposition with real alternatives`);
+  if (u > 0 && !d.large) return refuse(`${name} may only build proofs: data could reveal which proof of ${d.ind.name} it came from`);
   return recursorType(d.ind, u);
 }
 
@@ -230,49 +230,84 @@ function positive(fieldType: Expr, name: string): boolean {
   return headIs(fieldType, name) && spine(fieldType)[1].every((a) => !mentionsConst(a, name));
 }
 
-export function addInductive(ind: Inductive): void {
-  fresh(ind.name);
-  const self = app(c(ind.name), ...names(ind.params));
-  try {
-    // The type itself: (params) -> (indices) -> Sort level.
-    open(ind.params);
-    open(ind.indices);
-    env.set(ind.name, { kind: "axiom", type: Pis([...ind.params, ...ind.indices], sort(ind.level)) });
-    ind.indices.forEach(([n]) => locals.delete(n));
+// Every mention of the new type is applied to the declaration's own
+// parameters. (List A may not have a field of type List Nat.)
+function sameParams(e: Expr, ind: Inductive): boolean {
+  const [head, args] = spine(e);
+  const rest = headIs(e, ind.name) ? args.slice(ind.params.length) : args;
+  if (headIs(e, ind.name) && !ind.params.every(([p], i) => args[i]?.kind === "fvar" && args[i].name === p)) return false;
+  const under = head.kind === "lam" || head.kind === "pi" ? [head.type, head.body] : [];
+  return [...rest, ...under].every((a) => sameParams(a, ind));
+}
 
-    for (const ctor of ind.ctors) {
-      fresh(ctor.name);
-      for (const [f, t] of ctor.fields) {
-        if (rules.positivity && !positive(t, ind.name)) refuse(`${ctor.name}: field ${f} : ${show(t)} takes ${ind.name} as input`);
-      }
-      const levels = open(ctor.fields);
-      if (rules.universe && ind.level > 0 && levels.some((l) => l > ind.level)) {
-        refuse(`${ctor.name}: a field lives in a higher universe than ${ind.name}`);
-      }
-      const result = app(self, ...(ctor.indices ?? []));
-      ensureSort(infer(result)); // the indices are well typed
-      ctor.fields.forEach(([n]) => locals.delete(n));
-      env.set(ctor.name, { kind: "axiom", type: Pis([...ind.params, ...ctor.fields], result) });
-    }
+// The recursor's type puts all these binders side by side with its own
+// (C, t, on_zero, ih_n), so no two may share a name.
+function checkNames(binders: Binder[]): void {
+  const seen = new Set<string>();
+  for (const [n] of binders) {
+    if (seen.has(n)) refuse(`two binders are called ${n}`);
+    if (/^(C|t|on_.*|ih_.*)$/.test(n)) refuse(`the name ${n} is taken by the recursor, call the binder something else`);
+    seen.add(n);
+  }
+}
+
+export function addInductive(ind: Inductive): void {
+  const before = new Map(env);
+  try {
+    declareInductive(ind);
   } catch (err) {
-    [ind.name, ...ind.ctors.map((k) => k.name)].forEach((n) => env.delete(n));
+    // Refused: put the environment back exactly as it was.
+    env.clear();
+    before.forEach((d, n) => env.set(n, d));
     throw err;
   } finally {
     locals.clear();
   }
+}
+
+function declareInductive(ind: Inductive): void {
+  const self = app(c(ind.name), ...names(ind.params));
+  // The type itself: (params) -> (indices) -> Sort level.
+  fresh(ind.name);
+  checkNames([...ind.params, ...ind.indices]);
+  open(ind.params);
+  open(ind.indices);
+  env.set(ind.name, { kind: "axiom", type: Pis([...ind.params, ...ind.indices], sort(ind.level)) });
+  ind.indices.forEach(([n]) => locals.delete(n));
+  let onlyProofs = true; // does every field hold a proof, or show in the type?
+  for (const ctor of ind.ctors) {
+    fresh(ctor.name);
+    checkNames([...ind.params, ...ctor.fields]);
+    const indices = ctor.indices ?? [];
+    for (const [f, t] of ctor.fields) {
+      if (rules.positivity && !positive(t, ind.name)) refuse(`${ctor.name}: field ${f} : ${show(t)} may only mention ${ind.name} as its result`);
+      if (!sameParams(t, ind)) refuse(`${ctor.name}: field ${f} : ${show(t)} changes the parameters of ${ind.name}`);
+    }
+    if (indices.some((x) => mentionsConst(x, ind.name))) refuse(`${ctor.name}: an index mentions ${ind.name}, which is still being declared`);
+    const levels = open(ctor.fields);
+    if (rules.universe && ind.level > 0 && levels.some((l) => l > ind.level)) {
+      refuse(`${ctor.name}: a field lives in a higher universe than ${ind.name}`);
+    }
+    const shown = (f: string): boolean => indices.some((x) => x.kind === "fvar" && x.name === f);
+    onlyProofs &&= ctor.fields.every(([f], i) => levels[i] === 0 || shown(f));
+    const result = app(self, ...indices);
+    ensureSort(infer(result)); // the indices are well typed
+    ctor.fields.forEach(([n]) => locals.delete(n));
+    env.set(ctor.name, { kind: "axiom", type: Pis([...ind.params, ...ctor.fields], result) });
+  }
+  // A proposition may compute data only if that data cannot reveal which
+  // proof it came from: at most one constructor, holding only proofs.
+  const large = ind.level > 0 || (ind.ctors.length <= 1 && onlyProofs);
   // The kernel answers with a recursor it derived itself, and checks its
   // own work: the derived type must be a type.
-  env.set(`${ind.name}.rec`, { kind: "rec", ind });
+  fresh(`${ind.name}.rec`);
+  env.set(`${ind.name}.rec`, { kind: "rec", ind, large });
   ensureSort(infer(recursorType(ind, 1)));
 }
 
 // ---------------------------------------------------------------------
 // The recursor: derived from the declaration (chapter 9)
 // ---------------------------------------------------------------------
-
-// A proposition may compute data only if it has nothing to tell apart.
-const eliminatesAnywhere = (ind: Inductive): boolean =>
-  ind.level > 0 || ind.ctors.length === 0 || (ind.ctors.length === 1 && ind.ctors[0]?.fields.length === 0);
 
 // The fields of a constructor that are themselves members of the type.
 const recursiveFields = (ind: Inductive, ctor: Ctor): Binder[] => ctor.fields.filter(([, t]) => headIs(t, ind.name));
@@ -295,15 +330,17 @@ export function recursorType(ind: Inductive, u: number): Expr {
   return Pis([...ind.params, ["C", motive], ...minors, ...ind.indices, major], app(C, ...names(ind.indices), v("t")));
 }
 
-function substNames(e: Expr, map: Map<string, Expr>): Expr {
+// Put real terms in for the declaration's names. Under `depth` binders a
+// term is lifted by `depth`, as in chapter 2's instantiate.
+function substNames(e: Expr, map: Map<string, Expr>, depth = 0): Expr {
   switch (e.kind) {
     case "fvar":
-      return map.get(e.name) ?? e;
+      return lift(map.get(e.name) ?? e, 0, depth);
     case "app":
-      return app(substNames(e.fn, map), substNames(e.arg, map));
+      return app(substNames(e.fn, map, depth), substNames(e.arg, map, depth));
     case "lam":
     case "pi":
-      return { ...e, type: substNames(e.type, map), body: substNames(e.body, map) };
+      return { ...e, type: substNames(e.type, map, depth), body: substNames(e.body, map, depth + 1) };
     default:
       return e;
   }

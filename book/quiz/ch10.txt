@@ -1,0 +1,26 @@
+== recall
+? When does iota fire?
+- Whenever a recursor is at the head :: Only if it can see which case it is in.
++ When the value taken apart is a constructor :: Then it picks that constructor's case.
+- When the motive is a proposition :: The motive does not matter for computing.
+? The kernel answers no to `defEq a b`. What follows?
+- `a` and `b` differ :: It never claims that.
++ Computing alone did not show them equal :: A proof may still do it. This chapter writes one.
+- One of them is ill typed :: `infer` is the function that finds that out.
+== check
+? The kernel accepts `Eq 5 6` as a term of type `Prop`. Is that a problem?
++ No, a false statement is still a statement :: What must not exist is a term of type `Eq 5 6`.
+- Yes, it says 5 is 6 :: It says that "5 equals 6" is a statement. Nobody has proved it.
+- Yes, `defEq` should have refused it :: `Eq` takes any two numbers, and 5 and 6 are two numbers.
+? `refl 5` proves `2 + 3 = 5`. Where did the addition happen?
+- In `refl` :: `refl 5` says only that 5 equals 5.
++ In `defEq`, comparing the two statements :: It reduced `2 + 3` to see that `Eq (2 + 3) 5` and `Eq 5 5` match.
+- In the proof, step by step :: The proof is one constructor. It has no steps.
+? Who found the proof of `0 + n = n`?
+- The kernel, by trying motives :: It tries nothing. It was handed a finished term.
+- `defEq`, once induction was switched on :: `defEq` still answers no to `0 + n` and `n`.
++ Whoever wrote the term :: The kernel only checked it. That is why the search needs no trust.
+? Your spec is accepted, and the program is wrong. How?
+- The kernel has a bug :: Possible, but there is a far more common reason.
+- The proof skipped a case :: Then the kernel would have refused it.
++ The spec says less than you meant :: The kernel compares the proof with the statement. It cannot know what you wanted.

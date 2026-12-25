@@ -1,13 +1,16 @@
 import { v, c, app, Prop, Type, Pi, arrow, attempt } from "./terms.ts";
 import { infer, addAxiom } from "./kernel1.ts";
 
-addAxiom("Nat", Type);
-addAxiom("Eq", arrow(c("Nat"), arrow(c("Nat"), Prop))); // Eq a b: "a equals b"
+// A program and a property, as bare names for now.
+addAxiom("List", Type);
+addAxiom("sort", arrow(c("List"), c("List")));
+addAxiom("Sorted", arrow(c("List"), Prop));
 
-// A statement about every number.
-attempt("(n : Nat) -> Eq n n", () => infer(Pi("n", c("Nat"), app(c("Eq"), v("n"), v("n")))));
-// A statement about every statement.
-attempt("(p : Prop) -> p -> p", () => infer(Pi("p", Prop, arrow(v("p"), v("p")))));
-// Not a statement: a type of functions.
-attempt("Nat -> Nat", () => infer(arrow(c("Nat"), c("Nat"))));
-attempt("(A : Type) -> A -> A", () => infer(Pi("A", Type, arrow(v("A"), v("A")))));
+// The spec: for every list xs, sort xs is sorted.
+const spec = Pi("xs", c("List"), app(c("Sorted"), app(c("sort"), v("xs"))));
+attempt("spec", () => spec);
+attempt("spec is a", () => infer(spec));
+
+// Nobody has proved it. But anyone can ASSUME it:
+attempt("axiom sort_correct", () => addAxiom("sort_correct", spec));
+attempt("sort_correct", () => infer(c("sort_correct")));

@@ -1,0 +1,26 @@
+== recall
+? A list's element type `A` is a parameter. What does that mean?
+- Each constructor may choose another `A` :: That would be an index.
+- It must be `Nat` :: Any type in the right sort will do.
++ It is the same `A` throughout the declaration :: Whoever uses the type picks it once.
+? `zero` was an axiom before chapter 8. What does `whnf` do with it?
++ Nothing, because it has no value :: An axiom has a type and no value, so delta has nothing to unfold.
+- It unfolds it to 0 :: `0` is only how `zero` is printed.
+- It refuses it :: `whnf` never refuses. It rewrites, or it stops.
+== check
+? How many times does the succ case run in `add 5 2`?
++ 2 :: Once for each `succ` of the second argument.
+- 5 :: The recursion is on the second argument. The first is only handed back at the end.
+- 7 :: The result has seven `succ`s. Five of them were there from the start.
+? A constructor has three fields that are trees. How many results does its case receive?
++ Three, one for each smaller tree :: Every field of the type itself gets its own `C`.
+- One, for the whole constructor :: The recursion runs on each smaller tree by itself.
+- Six, one per field and one per result :: It receives six arguments, and three of them are results.
+? What makes `Nat.rec` a proof by induction?
+- A second constant, made for proofs :: There is one constant, and one type.
+- Calling it on a variable :: That leaves it stuck. The motive is what decides.
++ A motive that returns a statement :: Then the zero case is the base and the succ case is the step.
+? Why is `add zero n` stuck?
+- `n` has no type :: It does: `Nat`. Its value is what nobody knows.
++ `n` is not a constructor, so there is no case to pick :: The recursor needs to see a `zero` or a `succ`.
+- `add` is only defined for numbers up to some size :: It is defined for all of them.

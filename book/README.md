@@ -22,5 +22,7 @@ there is nothing to install.
 | **Data** | data types, recursion, and a proved-correct program | [8](ch08.md), [9](ch09.md), [10](ch10.md) |
 | **Trust** | forged proofs, what Lean's kernel adds, and several checkers on one proof | [11](ch11.md), [12](ch12.md), [13](ch13.md) |
 
-The chapters are short. By chapter 10 your kernel, about 500 lines,
-accepts a proof that a function meets its spec for every input. Start with [Chapter 1](ch01.md).
+The chapters are short. By chapter 10 your kernel, about 550 lines,
+accepts a proof that a function meets its spec for every input.
+
+Start with [Chapter 1](ch01.md).

@@ -45,8 +45,11 @@ in something the reader does:
 - **an exercise**: a block with a gap, which reports ✓ or ✗ by itself
   and has a solution one click away.
 
-A chapter opens with what the reader will build and closes with "What
-you have". Chapter 12 is the exception: it is a map and has nothing to
+A chapter opens with what the reader will build and two questions about
+earlier chapters. It closes with a short quiz and "What you have". A
+wrong option in a quiz is a slip a reader really makes, and its text says
+why it is one. Where a rule moves a term through several steps, a live
+block prints every step. Chapter 12 is the exception: it is a map and has nothing to
 run.
 
 Writing rules:
@@ -67,6 +70,7 @@ hand-written code or hand-written output. It contains markers:
 <!-- live: tryit/ch04-2.ts -->          the file, then what it prints
 <!-- exercise: tryit/ch04-ex1.ts -->    the file, then ch04-ex1.solution.ts
 <!-- excerpt: tryit/kernel1.ts infer -->  one top-level declaration
+<!-- quiz: quiz/ch04.txt check -->       one section of a quiz file
 ```
 
 `bun run scripts/book-sync.ts` writes the fenced blocks and outputs

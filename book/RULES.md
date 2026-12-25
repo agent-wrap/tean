@@ -4,7 +4,7 @@
 <!-- Do not edit by hand: the book gates compare this file against a -->
 <!-- fresh generation and fail CI on any difference. -->
 
-Every `[R: …]` tag in the chapters lands here. Each entry gives the
+Every rule of the full kernel, one entry each. An entry gives the
 rule's meaning, its formal statement, and the three places the build
 verifies it against: Carneiro's thesis (*The Type Theory of Lean*),
 the Lean 4 kernel at githash `5045d005`, and this
@@ -96,7 +96,7 @@ A constant's type comes from the environment, with its universe parameters insta
 
 ### T-APP — the application rule
 
-Application checks the argument type against the domain up to definitional equality, then substitutes. This is where the conversion rule does its work: the thesis states application and conversion as two separate rules, and the kernel fuses them here.
+Application checks the argument type against the domain up to definitional equality, then substitutes. This is where the conversion rule does its work: the thesis states application and conversion as two separate rules, and the kernel fuses them here. An argument written `eagerReduce _ h` is a request from a tactic: while this one comparison runs, literal arithmetic and Bool tests are evaluated even under free variables.
 
 > `G |- f : forall x:A. B   G |- a : A'   G |- A' == A  =>  G |- f a : B[a/x]`
 
@@ -156,13 +156,14 @@ A projection types each field by walking the constructor type, substituting earl
 
 ### T-LIT — the literal typing rule
 
-Literals are a kernel extension for efficiency: a number is one node, not a tower of Nat.succ. The kernel bounds their size.
+Literals are a kernel extension for efficiency: a number is one node, not a tower of Nat.succ. The kernel bounds their size. The type of a literal is a constant that the file declares, so this checker first makes sure the file declared Lean's.
 
-> `|- natLit n : Nat    |- strLit s : String`
+> `|- natLit n : Nat    |- strLit s : String    (when Nat, String, List and Char are Lean's own)`
 
 - Thesis: not modeled — Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel.
 - Lean 4 kernel: [`infer_lit` in src/kernel/type_checker.cpp](https://github.com/leanprover/lean4/blob/5045d0056413266e57c625dcd7c365b10e377c52/src/kernel/type_checker.cpp)
 - This checker: [`inferLit` in src/kernel/tc.ts](../src/kernel/tc.ts)
+- **Divergence**: This checker refuses a literal when the file's own Nat or String is not Lean's. The C++ kernel does not look, because Lean always supplies its own prelude. Without the check, a file that declares Nat := False proves False with the numeral 0. See [docs/DIVERGENCES.md](../docs/DIVERGENCES.md).
 
 ## Levels
 
@@ -170,7 +171,7 @@ Literals are a kernel extension for efficiency: a number is one node, not a towe
 
 ### LVL-LEQ — level inequality
 
-Level inequality, decided syntactically on normalized levels. The thesis derives level equality from two-way inequality; the kernel decides equality by LVL-NORM instead and uses this test only for the universe bound on data declarations (WF-IND-UNIV). Skipping the case split refuses some true inequalities and accepts no false ones.
+Level inequality, decided syntactically on normalized levels. The thesis derives level equality from two-way inequality; the kernel decides equality by LVL-NORM instead and uses this test only for the universe bound on data declarations (WF-IND-UNIV). Skipping the case split refuses some true inequalities and accepts no false ones. Lean 4.38 adds a complete algorithm; this checker follows 4.34.1.
 
 > `l >= l', by a syntactic descent through max, imax and numeric offsets. The thesis states the judgment l <= l' + n, including a case split on u := 0 and u := S u, which the kernel does not implement`
 
@@ -232,9 +233,9 @@ Zeta unfolds a let. There are no congruence rules for let: the kernel unfolds it
 
 ### RED-DELTA — delta reduction
 
-Delta unfolds a definition. Unfolding is lazy and height-directed: compare heights, unfold the taller side first, and try a cheap congruence before unfolding both.
+Delta unfolds a definition. Unfolding is lazy and height-directed: compare heights, unfold the taller side first, and try a cheap congruence before unfolding both. A constant declared `opaque` has a checked value too, but no rule ever unfolds it.
 
-> `c.{ls} ~> value(c)[ls/us]`
+> `c.{ls} ~> value(c)[ls/us], when c is a definition or a theorem, never an opaque constant`
 
 - Thesis: [axioms.tex, at `Definitions ($\delta$ reduction)`](https://github.com/digama0/lean-type-theory/blob/0ba178704380d2fad751f020d461b293f47e36d5/axioms.tex) · [PDF (release v1.0)](https://github.com/digama0/lean-type-theory/releases/tag/v1.0)
 - Lean 4 kernel: [`lazy_delta_reduction_step` in src/kernel/type_checker.cpp](https://github.com/leanprover/lean4/blob/5045d0056413266e57c625dcd7c365b10e377c52/src/kernel/type_checker.cpp)
@@ -281,14 +282,14 @@ The quotient computation rule. The thesis calls quotient types a semi-builtin ax
 
 ### RED-NAT — literal arithmetic
 
-Literal arithmetic is a kernel extension: evaluate on big integers instead of unary towers. The size-increasing operations (add, sub, mul, pow, shiftLeft) are bounded, and those bounds are themselves refusal rules.
+Literal arithmetic is a kernel extension: evaluate on big integers instead of unary towers. The size-increasing operations (add, sub, mul, pow, shiftLeft) are bounded, and those bounds are themselves refusal rules. This checker evaluates an operation this way only after checking that the file defines it as Lean does.
 
 > `Nat.succ (lit a) ~> lit (a+1), Nat.add (lit a) (lit b) ~> lit (a+b), and likewise for sub, mul, pow, gcd, mod, div, beq, ble, and the bit operations`
 
-- Thesis: not modeled — Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel; gcd, mod, div and the bitwise operations are left unbounded because their result cannot outgrow their input. No test in the local arena suite targets the bounds: the one nat-literal forgery there attacks the arithmetic itself.
+- Thesis: not modeled — Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel; gcd, mod, div and the bitwise operations are left unbounded because their result cannot outgrow their input.
 - Lean 4 kernel: [`reduce_nat` in src/kernel/type_checker.cpp](https://github.com/leanprover/lean4/blob/5045d0056413266e57c625dcd7c365b10e377c52/src/kernel/type_checker.cpp)
 - This checker: [`reduceNat` in src/kernel/tc.ts](../src/kernel/tc.ts)
-- **Divergence**: reduceNat runs ungated inside the lazy-delta loop; the C++ kernel gates it on !has_fvar for both sides. Cost-only, completeness-increasing, sound because reduceNat fails unless both arguments evaluate to literals. See [docs/DIVERGENCES.md](../docs/DIVERGENCES.md).
+- **Divergence**: An operation is evaluated natively only when the file's definition of it is Lean's. The C++ kernel goes by the name alone. See [docs/DIVERGENCES.md](../docs/DIVERGENCES.md).
 
 <a id="red-proj"></a>
 
@@ -481,7 +482,7 @@ A constructor may not smuggle a bigger universe into a smaller type. This is the
 
 ### WF-LARGE-ELIM — large elimination
 
-Large elimination. A proposition with two constructors must not compute data, or Bool-valued proofs distinguish proofs that irrelevance says are equal.
+Large elimination. A proposition with two constructors must not compute data, or a function into Bool could tell apart two proofs that proof irrelevance says are equal.
 
 > `The motive may range over Sort u only when the type is not a proposition, or is a subsingleton`
 

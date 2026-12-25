@@ -1,12 +1,16 @@
-import { v, c, app, Type, Pi, arrow, attempt } from "./terms.ts";
-import { infer, addAxiom } from "./kernel2.ts";
-import { Nat, zero, succ } from "./nat-axioms.ts";
+import { type Expr, app, c, instantiate, show, spine } from "./terms.ts";
+import { env } from "./kernel2.ts";
+import { zero } from "./nat-axioms.ts";
 
-addAxiom("Vec", arrow(Nat, Type));
-addAxiom("zeros", Pi("n", Nat, app(c("Vec"), v("n"))));
-addAxiom("first2", arrow(app(c("Vec"), succ(succ(zero))), Nat)); // wants a Vec 2
+// whnf's two rules, fired one at a time.
+function step(e: Expr): [rule: string, next: Expr] | null {
+  const [head, args] = spine(e);
+  if (head.kind === "lam" && args[0] !== undefined) return ["beta", app(instantiate(head.body, args[0]), ...args.slice(1))];
+  const d = head.kind === "const" ? env.get(head.name) : undefined;
+  return d?.kind === "def" ? ["delta", app(d.value, ...args)] : null;
+}
 
-attempt("first2 (zeros 2)", () => infer(app(c("first2"), app(c("zeros"), succ(succ(zero))))));
-attempt("first2 (zeros two)", () => infer(app(c("first2"), app(c("zeros"), c("two")))));
-attempt("first2 (zeros (add2 zero))", () => infer(app(c("first2"), app(c("zeros"), app(c("add2"), zero)))));
-attempt("first2 (zeros (add2 two))", () => infer(app(c("first2"), app(c("zeros"), app(c("add2"), c("two"))))));
+const start = app(c("add2"), zero);
+console.log(`start  ${show(start)}`);
+for (let s = step(start); s !== null; s = step(s[1])) console.log(`${s[0].padEnd(5)}  ${show(s[1])}`);
+console.log("stop   the head has no value");

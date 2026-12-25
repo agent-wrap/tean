@@ -45,7 +45,7 @@ export function generateNotationCard(terms: Record<string, Term>): string {
     "",
     "One page to keep open while reading. Every symbol and every piece of",
     "jargon the book uses, how to say it out loud, what it means, and the",
-    "chapter that earns it. Nothing here is a prerequisite — each entry is",
+    "chapter that explains it. Nothing here is a prerequisite: each entry is",
     "explained properly where it first appears.",
     "",
     "## Symbols",
@@ -67,10 +67,10 @@ export function generateNotationCard(terms: Record<string, Term>): string {
     "everything above the line holds, then the thing below it holds\".",
     "Chapter 3 is the first to use one.",
     "",
-    "**Rule tags.** `[R: T-APP]` in a chapter is a citation into",
-    "[the rules appendix](RULES.md), where every rule of the type theory is",
+    "**Rule names.** Names such as T-APP come from",
+    "[the rules appendix](RULES.md), where every rule of the full kernel is",
     "given in plain English with links to the published theory, the Lean 4",
-    "kernel source, and this checker. On a first read they are footnotes.",
+    "kernel source, and this checker. The chapters do not need it.",
     "",
   ];
   return out.join("\n");

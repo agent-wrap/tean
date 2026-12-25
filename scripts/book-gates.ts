@@ -43,7 +43,7 @@ import { basename } from "node:path";
 import { generateRulesAppendix, loadRegistry } from "./gen-rules-appendix.ts";
 import { generateNotationCard, loadTerms } from "./gen-notation-card.ts";
 import { generateSummary } from "./gen-summary.ts";
-import { sync, markers, runFile } from "./book-sync.ts";
+import { sync, markers, readQuiz, runFile } from "./book-sync.ts";
 
 // A fresh clone has no vendor/. Without it every registry citation fails
 // at once, which reads like a broken project rather than a missing step.
@@ -81,7 +81,7 @@ interface Chapter {
  *  (gate 3), so counting their lines here would only push authors toward
  *  showing less code. */
 const PROSE_CAP = 250;
-const stripFences = (s: string): string => s.replace(/```[\s\S]*?```/g, "");
+const stripFences = (s: string): string => s.replace(/```[\s\S]*?```/g, "").replace(/<div class="quiz">[\s\S]*?<!-- \/quiz -->/g, "");
 
 const chapters: Chapter[] = [];
 for (const [i, path] of chapterPaths.entries()) {
@@ -158,10 +158,43 @@ for (const ch of chapters) {
       fail((err as Error).message);
     }
   }
+  // Every chapter ends with a quiz, and from chapter 2 on opens with two
+  // questions about earlier ones. One right option each, and every option
+  // says why.
+  for (const [section, min, max] of [["recall", 2, 2], ["check", 3, 4]] as const) {
+    if (section === "recall" && ch.num === 1) continue;
+    const file = `quiz/${basename(ch.path, ".md")}.txt`;
+    if (!ch.text.includes(`<!-- quiz: ${file} ${section} -->`)) {
+      fail(`${ch.path} has no "${section}" quiz`);
+      continue;
+    }
+    const questions = readQuiz(`book/${file}`, section);
+    if (questions.length < min || questions.length > max) fail(`${file}: "${section}" has ${questions.length} questions (wanted ${min} to ${max})`);
+    for (const q of questions) {
+      if (q.options.filter((o) => o.right).length !== 1) fail(`${file}: "${q.text}" needs exactly one right option`);
+      if (q.options.length < 3) fail(`${file}: "${q.text}" needs at least three options`);
+    }
+  }
   if (ch.num !== MAP_CHAPTER) {
     if (!marked.some(([k]) => k === "live")) fail(`${ch.path} has nothing to run`);
     if (!marked.some(([k]) => k === "exercise")) fail(`${ch.path} has no exercise`);
   }
+}
+
+// The place of the right option must not give it away.
+{
+  const places = new Map<number, number>();
+  let total = 0;
+  for (const name of readdirSync("book/quiz")) {
+    for (const section of name === "ch01.txt" ? ["check"] : ["recall", "check"]) {
+      for (const q of readQuiz(`book/quiz/${name}`, section)) {
+        const place = q.options.findIndex((o) => o.right);
+        places.set(place, (places.get(place) ?? 0) + 1);
+        total++;
+      }
+    }
+  }
+  for (const [place, n] of places) if (n > total / 2) fail(`quizzes: option ${place + 1} is the right one in ${n} of ${total} questions`);
 }
 
 // The sandbox type-checks in the browser with scripts/sandbox/typecheck.ts.

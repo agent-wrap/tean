@@ -1,16 +1,10 @@
-import { v, c, app, Prop, Type, Pi, arrow, attempt } from "./terms.ts";
+import { c, Prop, Type, attempt } from "./terms.ts";
 import { infer, addAxiom } from "./kernel1.ts";
 
-// A program and a property, as bare names for now.
-addAxiom("List", Type);
-addAxiom("sort", arrow(c("List"), c("List")));
-addAxiom("Sorted", arrow(c("List"), Prop));
+addAxiom("Nat", Type);
+addAxiom("zero", c("Nat"));
+addAxiom("Rain", Prop); // a statement
+addAxiom("saw_it", c("Rain")); // a proof of it
+addAxiom("Snow", Prop); // another statement, with no proof here
 
-// The spec: for every list xs, sort xs is sorted.
-const spec = Pi("xs", c("List"), app(c("Sorted"), app(c("sort"), v("xs"))));
-attempt("spec", () => spec);
-attempt("spec is a", () => infer(spec));
-
-// Nobody has proved it. But anyone can ASSUME it:
-attempt("axiom sort_correct", () => addAxiom("sort_correct", spec));
-attempt("sort_correct", () => infer(c("sort_correct")));
+for (const name of ["zero", "Nat", "saw_it", "Rain", "Snow"]) attempt(name, () => infer(c(name)));

@@ -1,0 +1,22 @@
+== recall
+? Which change to a kernel can make it unsound?
+- Removing proof irrelevance :: It would refuse more, and accept nothing false.
++ Adding a wrong rule that says "equal" :: Every place that compares types would then let too much through.
+- Removing delta :: Nothing would compute, and true things would be refused.
+? Why does a kernel derive `Nat.rec` instead of reading it from the file?
+- To save space :: The file contains it anyway, and the kernel compares.
++ Because the file would then decide what induction means :: A wrong recursor proves false things.
+- Because files cannot contain recursors :: A real Lean export does.
+== check
+? A theorem's axiom list has a name you do not know. What does it mean?
++ The theorem rests on an assumption somebody added :: Read it before you believe the theorem.
+- Nothing, the kernel accepted it :: The kernel accepts any axiom whose type makes sense.
+- The proof has an error in it :: The proof is fine. The question is what it assumes.
+? `((A -> B) -> A) -> A` has no proof in chapter 5. In Lean it has one. What changed?
+- Lean's checker searches harder :: No kernel searches, and no search would have found one.
++ Lean's axioms allow "every proposition is true or false" :: The proof goes by those two cases.
+- Lean defines `->` in another way :: It is the same pi.
+? What does **zeta** do?
+- Unfolds a definition :: That is delta.
++ Unfolds a `let` :: It is delta for a name that exists in one term only.
+- Reads a field from a pair :: That is what a projection does.

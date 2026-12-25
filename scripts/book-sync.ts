@@ -8,6 +8,7 @@
  *   <!-- exercise: tryit/ch01-ex1.ts -->    the file, then its .solution.ts
  *   <!-- excerpt: tryit/ch01.ts subst -->   one top-level declaration
  *                                           (or the first call of that name)
+ *   <!-- quiz: quiz/ch04.txt recall -->     one section of a quiz file
  *
  * So the files are the only place code is written, a block in a chapter
  * cannot drift from the code that runs, and an output shown in a chapter
@@ -44,10 +45,56 @@ export function excerpt(path: string, name: string): string {
   return hit;
 }
 
+export interface Question {
+  text: string;
+  options: { right: boolean; text: string; why: string }[];
+}
+
+/** One section of a quiz file. A section opens with "== name". In it,
+ *  "? " starts a question, and "+ " (right) or "- " (wrong) an option:
+ *  the option's text, " :: ", and why it is right or wrong. */
+export function readQuiz(path: string, section: string): Question[] {
+  const questions: Question[] = [];
+  let inside = false;
+  for (const line of read(path).split("\n")) {
+    const text = line.slice(2).trim();
+    if (line.startsWith("==")) inside = text === section;
+    else if (!inside || line.trim() === "") continue;
+    else if (line.startsWith("? ")) questions.push({ text, options: [] });
+    else {
+      const [option, why] = text.split(" :: ");
+      const q = questions.at(-1);
+      if (!/^[+-] /.test(line) || q === undefined || option === undefined || why === undefined) throw new Error(`${path}: cannot read "${line}"`);
+      q.options.push({ right: line.startsWith("+"), text: option, why });
+    }
+  }
+  if (questions.length === 0) throw new Error(`${path} has no questions under "== ${section}"`);
+  return questions;
+}
+
+/** Inline code only: markdown is not read inside <summary>. */
+const summaryHtml = (s: string): string =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/`([^`]+)`/g, "<code>$1</code>");
+
+/** Each option unfolds to its verdict, so a quiz needs no script and
+ *  works on github.com too. */
+function quizHtml(questions: Question[]): string {
+  const option = (o: Question["options"][number]): string =>
+    `<details class="${o.right ? "quiz-yes" : "quiz-no"}">\n<summary>${summaryHtml(o.text)}</summary>\n\n${o.right ? "✓ Right." : "✗ No."} ${o.why}\n\n</details>`;
+  const body = questions.map((q, i) => `**${i + 1}.** ${q.text}\n\n${q.options.map(option).join("\n")}`);
+  return `<div class="quiz">\n\n${body.join("\n\n")}\n\n</div>\n<!-- /quiz -->\n`;
+}
+
+const QUIZ = /<!-- quiz: (\S+) (\S+) -->\n(?:\n<div class="quiz">\n[\s\S]*?\n<!-- \/quiz -->\n)?/g;
+
 const MARKER = /<!-- (live|exercise|excerpt): (\S+)(?: (\S+))? -->\n(?:\n```ts\n[\s\S]*?\n```\n(?:\n<details>\n[\s\S]*?\n<\/details>\n)?)?/g;
 
 export function sync(text: string): string {
-  return text.replace(MARKER, (_all, kind: string, file: string, name: string | undefined) => {
+  const quizzed = text.replace(
+    QUIZ,
+    (_all, file: string, section: string) => `<!-- quiz: ${file} ${section} -->\n\n${quizHtml(readQuiz(`book/${file}`, section))}`,
+  );
+  return quizzed.replace(MARKER, (_all, kind: string, file: string, name: string | undefined) => {
     const path = `book/${file}`;
     if (!existsSync(path)) throw new Error(`${path} does not exist`);
     const head = `<!-- ${kind}: ${file}${name === undefined ? "" : ` ${name}`} -->\n\n`;

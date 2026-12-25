@@ -45,3 +45,12 @@
 .navy .sandbox .tok-string, .coal .sandbox .tok-string, .ayu .sandbox .tok-string { color: #a5d6a7; }
 .navy .sandbox .tok-number, .coal .sandbox .tok-number, .ayu .sandbox .tok-number { color: #f0b674; }
 .navy .sandbox .tok-typeName, .coal .sandbox .tok-typeName, .ayu .sandbox .tok-typeName { color: #7fd1e8; }
+/* Quizzes (scripts/book-sync.ts): each option is a <details> that unfolds
+   to its verdict. */
+.quiz { margin: 1.2em 0; padding: 0.2em 1em 0.8em; border: 1px solid var(--table-border-color); border-radius: 6px; }
+.quiz details { margin: 0.35em 0; border: 1px solid var(--table-border-color); border-radius: 4px; }
+.quiz summary { padding: 0.4em 0.8em; cursor: pointer; }
+.quiz summary:hover { background: var(--table-header-bg); }
+.quiz details > p { margin: 0; padding: 0.4em 0.8em 0.6em; }
+.quiz details[open].quiz-yes { border-color: #2e8b57; box-shadow: inset 4px 0 #2e8b57; }
+.quiz details[open].quiz-no { border-color: #c0392b; box-shadow: inset 4px 0 #c0392b; }

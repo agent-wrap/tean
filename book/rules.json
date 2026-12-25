@@ -78,7 +78,7 @@
       "name": "the application rule",
       "kind": "typing",
       "statement": "G |- f : forall x:A. B   G |- a : A'   G |- A' == A  =>  G |- f a : B[a/x]",
-      "meaning": "Application checks the argument type against the domain up to definitional equality, then substitutes. This is where the conversion rule does its work: the thesis states application and conversion as two separate rules, and the kernel fuses them here.",
+      "meaning": "Application checks the argument type against the domain up to definitional equality, then substitutes. This is where the conversion rule does its work: the thesis states application and conversion as two separate rules, and the kernel fuses them here. An argument written `eagerReduce _ h` is a request from a tactic: while this one comparison runs, literal arithmetic and Bool tests are evaluated even under free variables.",
       "thesis": {
         "file": "vendor/lean-type-theory/axioms.tex",
         "anchor": "subsection{Typing}"
@@ -170,10 +170,14 @@
       "id": "T-LIT",
       "name": "the literal typing rule",
       "kind": "typing",
-      "statement": "|- natLit n : Nat    |- strLit s : String",
-      "meaning": "Literals are a kernel extension for efficiency: a number is one node, not a tower of Nat.succ. The kernel bounds their size.",
+      "statement": "|- natLit n : Nat    |- strLit s : String    (when Nat, String, List and Char are Lean's own)",
+      "meaning": "Literals are a kernel extension for efficiency: a number is one node, not a tower of Nat.succ. The kernel bounds their size. The type of a literal is a constant that the file declares, so this checker first makes sure the file declared Lean's.",
       "thesis": null,
       "note": "Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel.",
+      "divergence": {
+        "summary": "This checker refuses a literal when the file's own Nat or String is not Lean's. The C++ kernel does not look, because Lean always supplies its own prelude. Without the check, a file that declares Nat := False proves False with the numeral 0.",
+        "doc": "docs/DIVERGENCES.md"
+      },
       "kernel": {
         "file": "vendor/lean4-type_checker.cpp",
         "symbol": "infer_lit"
@@ -188,7 +192,7 @@
       "name": "level inequality",
       "kind": "level",
       "statement": "l >= l', by a syntactic descent through max, imax and numeric offsets. The thesis states the judgment l <= l' + n, including a case split on u := 0 and u := S u, which the kernel does not implement",
-      "meaning": "Level inequality, decided syntactically on normalized levels. The thesis derives level equality from two-way inequality; the kernel decides equality by LVL-NORM instead and uses this test only for the universe bound on data declarations (WF-IND-UNIV). Skipping the case split refuses some true inequalities and accepts no false ones.",
+      "meaning": "Level inequality, decided syntactically on normalized levels. The thesis derives level equality from two-way inequality; the kernel decides equality by LVL-NORM instead and uses this test only for the universe bound on data declarations (WF-IND-UNIV). Skipping the case split refuses some true inequalities and accepts no false ones. Lean 4.38 adds a complete algorithm; this checker follows 4.34.1.",
       "thesis": {
         "file": "vendor/lean-type-theory/axioms.tex",
         "anchor": "subsection{Definitional equality}"
@@ -282,8 +286,8 @@
       "id": "RED-DELTA",
       "name": "delta reduction",
       "kind": "reduction",
-      "statement": "c.{ls} ~> value(c)[ls/us]",
-      "meaning": "Delta unfolds a definition. Unfolding is lazy and height-directed: compare heights, unfold the taller side first, and try a cheap congruence before unfolding both.",
+      "statement": "c.{ls} ~> value(c)[ls/us], when c is a definition or a theorem, never an opaque constant",
+      "meaning": "Delta unfolds a definition. Unfolding is lazy and height-directed: compare heights, unfold the taller side first, and try a cheap congruence before unfolding both. A constant declared `opaque` has a checked value too, but no rule ever unfolds it.",
       "thesis": {
         "file": "vendor/lean-type-theory/axioms.tex",
         "anchor": "Definitions ($\\delta$ reduction)"
@@ -364,11 +368,11 @@
       "name": "literal arithmetic",
       "kind": "reduction",
       "statement": "Nat.succ (lit a) ~> lit (a+1), Nat.add (lit a) (lit b) ~> lit (a+b), and likewise for sub, mul, pow, gcd, mod, div, beq, ble, and the bit operations",
-      "meaning": "Literal arithmetic is a kernel extension: evaluate on big integers instead of unary towers. The size-increasing operations (add, sub, mul, pow, shiftLeft) are bounded, and those bounds are themselves refusal rules.",
+      "meaning": "Literal arithmetic is a kernel extension: evaluate on big integers instead of unary towers. The size-increasing operations (add, sub, mul, pow, shiftLeft) are bounded, and those bounds are themselves refusal rules. This checker evaluates an operation this way only after checking that the file defines it as Lean does.",
       "thesis": null,
-      "note": "Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel; gcd, mod, div and the bitwise operations are left unbounded because their result cannot outgrow their input. No test in the local arena suite targets the bounds: the one nat-literal forgery there attacks the arithmetic itself.",
+      "note": "Kernel extension, newer than the thesis. The size bound is LEAN_NAT_MAX_SIZE in the C++ kernel; gcd, mod, div and the bitwise operations are left unbounded because their result cannot outgrow their input.",
       "divergence": {
-        "summary": "reduceNat runs ungated inside the lazy-delta loop; the C++ kernel gates it on !has_fvar for both sides. Cost-only, completeness-increasing, sound because reduceNat fails unless both arguments evaluate to literals.",
+        "summary": "An operation is evaluated natively only when the file's definition of it is Lean's. The C++ kernel goes by the name alone.",
         "doc": "docs/DIVERGENCES.md"
       },
       "kernel": {
@@ -673,7 +677,7 @@
       "name": "large elimination",
       "kind": "wellformedness",
       "statement": "The motive may range over Sort u only when the type is not a proposition, or is a subsingleton",
-      "meaning": "Large elimination. A proposition with two constructors must not compute data, or Bool-valued proofs distinguish proofs that irrelevance says are equal.",
+      "meaning": "Large elimination. A proposition with two constructors must not compute data, or a function into Bool could tell apart two proofs that proof irrelevance says are equal.",
       "thesis": {
         "file": "vendor/lean-type-theory/axioms.tex",
         "anchor": "subsubsection{Large elimination}"

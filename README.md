@@ -22,7 +22,7 @@ a time: a lambda-calculus interpreter, a type checker, an interpreter
 inside the checker, data types and recursors. In chapter 10 that kernel
 accepts a proof that a function meets its spec for every input. The
 last three chapters forge proofs against it, map what Lean's kernel
-adds, and run one Lean export file through two independent checkers.
+adds, and run one Lean export file through two separate checkers.
 
 On the site every code block is live: an editor, a Run button, and the
 files it imports as tabs, all running in the browser. Chapters ask the
@@ -55,7 +55,7 @@ any code block. Or, in a clone, run the book's own kernel on its
 capstone proof:
 
 ```sh
-bun book/tryit/ch10-4.ts
+bun book/tryit/ch10-5.ts
 # double 3 == 6 : true
 # spec          : (n : Nat) -> Eq Nat (double n) (add n n)
 # theorem double_spec          : accepted
@@ -67,17 +67,17 @@ bun book/tryit/ch10-4.ts
 devbox shell    # provides bun, node, elan
 bun install
 bun check       # typecheck: tsc, strict, erasable syntax only
-bun test        # 41 tests, 1267 assertions
+bun test        # 75 tests, 1336 assertions
 ```
 
 ### 3. One real proof, and one forgery
 
-Fetch the Arena's test suite, which is 127 valid proofs and 72 invalid
-ones:
+Fetch the Arena's test suite. This is the September 2026 round, 122
+valid proofs and 71 invalid ones:
 
 ```sh
 mkdir -p vendor
-curl -sL -o /tmp/arena.tar.gz https://arena.lean-lang.org/lean-arena-tests.tar.gz
+curl -fsSL -o /tmp/arena.tar.gz https://arena.lean-lang.org/round/2026-09/lean-arena-tests.tar.gz
 tar -xzf /tmp/arena.tar.gz -C vendor
 
 ./run.sh vendor/good/init-prelude.ndjson          # silent, exit 0, 0.37 s
@@ -88,10 +88,14 @@ Exit codes follow the Arena convention: 0 accept, 1 reject, 2 decline,
 anything else is a bug in the checker. A clean accept prints nothing,
 because that is what the Arena harness expects.
 
+The checker follows the rules of Lean 4.34.1 and reads export format 3.1.
+Newer rounds use format 3.2 and the rules of Lean 4.38. It declines those
+files (exit 2) instead of judging them by the wrong rules.
+
 ### 4. The whole suite, and a real Lean library
 
 ```sh
-bun run arena     # all 199 local tests
+bun run arena     # the whole suite
 bun run verify    # everything CI runs, book gates included
 ```
 
@@ -108,35 +112,24 @@ command that produced it.
 
 | | result |
 |---|---|
-| Arena local suite | 199/199, including all 72 invalid proofs refused |
-| Lean `init` corpus (347 MB) | 59,623 declarations, all accepted |
-| `init` time, this machine | 22.2 s. The official C++ kernel, same file and machine: 35.1 s. |
-| Lean `std` corpus (596 MB) | 104,050 of 104,056 declarations pass |
-| `std` time | 13.5 min against the official kernel's 60 s, roughly 13x slower |
+| Arena suite, round 2026-09 | 193 of 193: 122 valid proofs accepted, 71 invalid ones refused |
+| Lean `init` library (347 MB) | 58,170 declarations, all accepted |
+| Lean `std` library (596 MB) | 101,286 declarations, all accepted |
 
-One caveat on the suite, because the default invocation does not show
-199/199. `bun run arena` with its defaults reports 198/199: one perf
-test, `magma-list-deep-n36`, exceeds both the 60 s timeout and the 16 GB
-heap the entry point sets. Raise the ceiling and it passes:
+One arena file, `magma-list-deep-n36`, needs more than the 16 GB heap the
+entry point sets, so the usual run leaves it out:
 
 ```sh
-bun run arena --timeout 240 --jobs 6 --exclude magma-list-deep-n36   # 198/198
+bun run arena --timeout 300 --jobs 4 --exclude magma-list-deep-n36   # 192/192
 TEAN_WORKER_HEAP_MB=48000 ./run.sh vendor/good/perf/magma-list-deep-n36.ndjson
-# accepted in 99.4 s, 17.3 GB resident
 ```
 
-The heap ceiling has to be raised well above the 17.3 GB the run
-consumes, or the collector aborts. Other checkers pass that test in 2.2 to
-35 s inside 10 GB, so bytes per expression node is an open problem here,
-not the algorithm.
+Other checkers pass that file inside 10 GB. Bytes per expression node is
+an open problem here.
 
-The `init` result is one corpus on one machine, not a general speed claim,
-and `std` is the counterweight. Churn profiling attributes most of the
-`std` gap to symbolic evaluation inside `Std.Tactic.BVDecide` proofs,
-where tens of millions of reduction steps unfold
-`DHashMap.Internal.Raw₀.insert` over free variables while the official
-kernel does not. That gap is the top-ranked open question about this
-checker, and [docs/NOTEBOOK.md](docs/NOTEBOOK.md) records it in those terms.
+There is no speed comparison with Lean's kernel in this table. An earlier
+version had one, and it did not reproduce. `docs/NOTEBOOK.md`
+(2026-12-25) says what happened.
 
 ## Layout
 
@@ -187,8 +180,7 @@ Roughly in order of how much they teach per line of code.
   compile time, in the language itself.
 - **`BVDecide`.** A SAT solver emits an LRAT certificate and the kernel
   re-checks it. The clearest example in the whole system of "do not trust
-  the tool, check the artifact". It is also what costs this checker 13x on
-  `std`, so the exercise has immediate consequences here.
+  the tool, check the artifact".
 - **The `.olean` module format and import resolution.** Routine work, and
   immediately useful if you want to read a Lean build without running
   Lean.

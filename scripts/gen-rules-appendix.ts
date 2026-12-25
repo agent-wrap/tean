@@ -73,7 +73,7 @@ export function generateRulesAppendix(rules: RegistryRule[]): string {
     "<!-- Do not edit by hand: the book gates compare this file against a -->",
     "<!-- fresh generation and fail CI on any difference. -->",
     "",
-    "Every `[R: …]` tag in the chapters lands here. Each entry gives the",
+    "Every rule of the full kernel, one entry each. An entry gives the",
     "rule's meaning, its formal statement, and the three places the build",
     "verifies it against: Carneiro's thesis (*The Type Theory of Lean*),",
     "the Lean 4 kernel at githash `" + LEAN_HASH.slice(0, 8) + "`, and this",

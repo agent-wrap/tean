@@ -1,0 +1,22 @@
+== recall
+? Why does `defEq` say yes to `add2 zero` and `two`?
+- An axiom says so :: Nobody assumed it. The kernel ran both.
+- They are the same tree :: One is a call and the other is a name. They meet only after reducing.
++ Both reduce to `succ (succ zero)` :: Delta unfolds the names and beta does the calls.
+? What is the type of `Vec`, the lists of exactly `n` items?
+- `Type` :: `Vec 2` is in `Type`. `Vec` alone still waits for a number.
++ `Nat -> Type` :: It takes a value and gives back a type.
+- `Nat -> Nat` :: The result is a type of lists, not a number.
+== check
+? In `Vec A n`, why is `n` an index and not a parameter?
++ Because each constructor has to say what it is :: `vnil` says 0 and `vcons` says `succ n`. A parameter is the same in all of them.
+- Because it is a number and not a type :: A number can be a parameter too, if every constructor leaves it alone.
+- Because it comes last :: The order follows from the difference. It does not cause it.
+? Why is `Bad`, whose field has the type `Bad -> Bool`, refused?
+- It is recursive :: So is `Nat`. Recursion is fine.
++ It is an input of its own field :: That shape gives a proof of a false statement. Chapter 11 builds it.
+- Its field is a function :: `Tree` has a function field and is accepted.
+? What makes `False` false?
++ It has no constructors, so nothing builds a proof of it :: It is `never`: a union with no cases.
+- The kernel has a special rule for it :: It is an ordinary declaration, with an empty list.
+- It was declared as an axiom :: No axiom is involved, and an axiom of type `False` would be a disaster.

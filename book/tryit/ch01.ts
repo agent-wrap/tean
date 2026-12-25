@@ -35,8 +35,12 @@ export function freeVars(e: Expr): Set<string> {
   }
 }
 
-let counter = 0;
-const freshName = (base: string): string => `${base}${++counter}`;
+// A name built from `base` that is not in use: x1, or x2 if x1 is taken.
+function freshName(base: string, used: Set<string>): string {
+  let i = 1;
+  while (used.has(`${base}${i}`)) i++;
+  return `${base}${i}`;
+}
 
 // e[a/x]: replace every FREE occurrence of x in e by a.
 export function subst(e: Expr, x: string, a: Expr): Expr {
@@ -49,7 +53,7 @@ export function subst(e: Expr, x: string, a: Expr): Expr {
       if (e.binder === x) return e; // x is rebound here: nothing inside is free
       if (freeVars(a).has(e.binder)) {
         // The trap: `a` mentions this binder's name. Rename the binder first.
-        const y = freshName(e.binder);
+        const y = freshName(e.binder, new Set([...freeVars(a), ...freeVars(e.body), x]));
         return lam(y, subst(subst(e.body, e.binder, v(y)), x, a));
       }
       return lam(e.binder, subst(e.body, x, a));

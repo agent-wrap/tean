@@ -1,0 +1,17 @@
+== check
+? In `f a b`, what happens first?
++ `f` is applied to `a` :: `f a b` means `(f a) b`. The result of `f a` is then applied to `b`.
+- `a` is applied to `b` :: That would be written `f (a b)`. Calls group to the left.
+- `f` receives `a` and `b` together :: Every function takes one argument. Two arguments are two calls.
+? In `(fun x => f x) x`, which variables are free?
+- `f` only :: Look at the last `x`. It stands outside the `fun`, so that binder does not reach it.
+- The last `x` only :: `f` is free too. Nothing in the term binds it.
++ `f` and the last `x` :: Only the `x` inside the body belongs to the `fun`.
+? Put `y` in place of `x` in `fun y => x`, and forget the rename. What went wrong?
+- The program crashes :: Capture is silent. The answer is a perfectly good term, and the wrong one.
++ The free `y` now belongs to the `fun` :: The result is `fun y => y`, the identity. It should have ignored its argument.
+- Nothing, a binder's name does not matter :: Renaming a binder together with its own variables is harmless. Here a variable from outside was caught.
+? Why does the interpreter add `false` to 3 without complaint?
+- It treats `false` as 0 on purpose :: It has no notion of `false` or of 0. It sees only the three kinds of node.
+- It forgot to check the types :: There are no types yet to check. They arrive in chapter 3.
++ `false` and 0 are the same term, up to names :: The meaning was in the encoding you had in mind, not in the term.

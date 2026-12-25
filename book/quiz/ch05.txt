@@ -1,0 +1,26 @@
+== recall
+? What is the type of `Type`?
+- `Type` :: That would make the system inconsistent. It is Girard's paradox.
+- It has none :: Every term that passes `infer` has a type, and sorts are terms.
++ `Sort 2` :: `Type` is `Sort 1`, and each sort lives in the next.
+? Which term has the type `A -> B -> A`?
++ `fun x : A => fun y : B => x` :: It takes an `A`, takes a `B`, and gives back the `A`.
+- `fun x : A => fun y : B => y` :: That returns the `B`, so its type is `A -> B -> B`.
+- `fun x : A => x` :: That is `A -> A`. It takes one argument.
+== check
+? The checker says `Rain : Prop`. What do you know?
+- Rain is true :: That takes a term of type `Rain`. This says only what kind of thing `Rain` is.
++ Rain is a statement, which may be true or false :: A proof would sit one level below it: `saw_it : Rain`.
+- Rain has been proved somewhere :: Nothing was proved. A false statement has type `Prop` as well.
+? What is a proof of `A -> B`?
++ A function that turns any proof of `A` into a proof of `B` :: So it can exist even when nothing proves `A`.
+- A proof of `A` and a proof of `B` :: That is a proof of `And A B`.
+- A check that both are true :: No truth values are involved. The proof is a program.
+? `sort_correct` was accepted as an axiom. What has been verified?
+- That `sort` sorts :: Nobody proved that. An axiom is an assumption.
++ Nothing about `sort` :: The kernel checked that the axiom's type makes sense. The claim itself is assumed.
+- That `sort` sorts the lists that were tested :: No list was tested, and no code ran.
+? In which sort is "for every number n, n = n"?
+- `Type`, because it is about numbers :: The input does not decide. Look at the result.
+- `Sort 2`, one above `Type` :: `imax` never goes above the larger half, and here the result is level 0.
++ `Prop`, because its result is a proposition :: That is the case `imax` exists for.

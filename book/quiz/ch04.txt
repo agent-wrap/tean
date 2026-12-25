@@ -1,0 +1,26 @@
+== recall
+? The context is `[B]`. What is the type of `fun : A => #1`?
+- `B` :: That is the type of the body. The question is about the whole `fun`.
+- `A -> A` :: `#0` is the variable of type `A`. This is `#1`, one binder further out.
++ `A -> B` :: Under the binder the context is `[A, B]`, so `#1` has type `B`. LAM then adds the arrow.
+? `#0` moves under two new binders. What must it become?
++ `#2` :: It has two more binders to cross.
+- `#1` :: One for each binder passed, and there are two.
+- It stays `#0` :: Then it would belong to the nearest new binder. That is capture.
+== check
+? Why does VAR lift the type it finds in the context?
+- Because the variable is used under a `fun` :: Close, but the variable is fine as it is. Its type is what was written somewhere else.
++ Because the type was written further out than it is used :: Every binder in between adds one to the indices that point outside.
+- To rename the binders in it :: There are no names to rename. Only the numbers need care.
+? In a context where `A` is `#0`, how is `A -> A` stored?
+- `(: #0) -> #0` :: That second `#0` would be the pi's own binder: the argument, not `A`.
+- `(: #1) -> #0` :: The left side is outside the binder and does not move. The right side is inside.
++ `(: #0) -> #1` :: The body is under one more binder, even though it ignores it.
+? `zeros : (n : Nat) -> Vec n`. What is the type of `zeros one`?
+- `(n : Nat) -> Vec n` :: That is the type of `zeros` before the call.
+- `Vec n` :: Which `n`? The argument has to take its place.
++ `Vec one` :: APP substitutes the argument into the result type.
+? Why have constants when there are already free variables?
+- They are the same thing under two names :: `infer` refuses a stray `fvar`. It looks a constant up.
++ A constant is permanent, and the environment knows its type :: An `fvar` only stands in for a binder while somebody works under it.
+- Constants are faster to compare :: Both are compared by name. The difference is in what they mean.

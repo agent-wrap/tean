@@ -1027,3 +1027,109 @@ Open:
   chapter output shows one.
 - External links checked by hand: 43 of 44 return 200. The DOI link
   for Dybjer (chapter 8) returns 403 to scripts.
+
+## 2026-12-25 — A full review of the book and both kernels
+
+Asked: is anything in the book, its kernel or `src/` wrong? Read every
+chapter and program, compared `src/` with the vendored C++ line by line,
+ran the current arena suite, and carried out each "Break it" step.
+
+**`src/`: what was wrong**
+
+- **`opaque` constants unfolded.** The C++ `has_value()` excludes them;
+  `declHasValue` did not.
+- **`eagerReduce` was missing.** The C++ lifts its free-variable guard on
+  literal arithmetic while it checks an argument marked `eagerReduce`.
+  On 2026-10-16 I missed that, blamed let-bound variables, and removed
+  the guard everywhere. Wrong diagnosis: the removal made
+  `Int32.instRxcHasSize_eq` descend from 2^32 one step at a time. Now as
+  in the C++, and the divergence is gone from `DIVERGENCES.md`.
+- **Literals and native arithmetic went by name.** A file with
+  `def Nat : Prop := False` proved False with the numeral 0.
+  `src/kernel/primitive.ts` now checks the definitions. The C++ kernel
+  does not; see `DIVERGENCES.md`, T-LIT and RED-NAT.
+- **The parser accepted** negative and hexadecimal numerals, invalid
+  UTF-8 and lone surrogates, and split lines at U+2028. All refused now.
+  A format other than 3.1 is declined, exit code 2.
+- **Shared terms were walked as trees** in `lift`, `abstract`, equality
+  and the inductive checks: exponential on `shared-type-let`.
+- `whnfCore` now reads its cache in the cheap modes too, as the C++ does.
+
+**A claim in this file that did not hold**
+
+- 2026-10-16 says `init` passes whole in 22.2 s. It does not reproduce.
+  `b3b4165` (the commit that recorded it), `9dc5776`, `eb1b342` and
+  `36c5425` all stop making progress after line 2,200,000 and had not
+  moved on after 60 s. The declaration is `Int32.instRxcHasSize_eq`, line
+  2,264,029. Cut out and run alone on `36c5425` it does not end with the
+  2 GB stack, and dies with "Maximum call stack size exceeded" on the main
+  thread (`TEAN_WORKER_STACK_MB=0`). I do not know how the October run
+  passed. The README no longer quotes its time.
+- Its declaration counts were wrong too. `grep -cE
+  '^\{"(axiom|def|thm|opaque|quot|inductive)"'` gives 58,170 for `init`
+  (not 59,623) and 101,286 for `std` (not 104,056). The checker's own
+  count agrees with grep.
+- With `eagerReduce`: `./run.sh vendor/init.ndjson` → exit 0.
+  `./run.sh vendor/std.ndjson` → exit 0. The six `std` failures were the
+  same lemma family, so the "open root" of 2026-10-16 is closed.
+- Cost, first 600,000 lines of `init`, `/usr/bin/time -l`: 87.2 G
+  instructions before, 82.4 G after, new checks included.
+- Whole `init`, `/usr/bin/time -l`: 798 G instructions, 140 s of CPU
+  time, 247 s wall. The machine was at load 30 to 57 from other work, so
+  this is no measure of speed. `std` right after it, load 45 to 72: 1,389 G
+  instructions, 261 s of CPU time, 429 s wall. Clean runs on an idle
+  machine are still to do.
+
+**Arena**
+
+- Round 2026-09 (193 files), `bun run scripts/arena.ts --timeout 150
+  --exclude magma-list-deep-n36`: 192/192 before the `eagerReduce`
+  change. After it 191: `magma-list-pair-n21` hit the 150 s limit while
+  other work kept the machine at load 50. Alone it is accepted, 96 s of
+  CPU time. `magma-list-deep-n36` is accepted with
+  `TEAN_WORKER_HEAP_MB=48000`: 185 s of CPU time, 17.2 GB resident. So
+  the round is 193/193: 122 good accepted, 71 bad refused.
+- The October suite in `vendor/`: 173/173 without `good/perf`.
+- The December suite uses format 3.2 and Lean 4.38's rules. Its bad files
+  translated to 3.1, without `perf` and `magma`: every file outside
+  `renovation/` is refused, except two whose bad bytes the translation
+  itself removed (the originals are refused). 18 of 70 `renovation/`
+  files are accepted: they test 4.38 rules this checker does not have.
+- CI had failed since 2026-11-22 because it fetched the newest suite. It
+  is pinned to round 2026-09.
+
+**The book's kernel (`book/tryit/kernel3.ts`)**
+
+- A refused `addInductive` deleted names that earlier declarations had
+  added, so they could be declared again. The recursor overwrote an
+  existing `X.rec`. `iota` captured variables under a binder. Two binders
+  with one name, or one named `C` or `t`, broke the recursor's type.
+  Large elimination was too strict: `And.rec` could not build data.
+- `tests/book-kernel.test.ts` has one test per hole.
+
+**The text**
+
+- Corrected about forty statements, among them: `n + 0 = n` named as the
+  equation that needs a proof (it is `0 + n = n`), "only APP can refuse",
+  a structure without the no-recursion condition, `Int` as Lean's
+  quotient example, and a crash counted as a failure by the arena.
+- New: `left` proved from `And.rec` (chapter 9), a second spec that
+  catches the wrong `plus` (chapter 10), axioms and `opaque` (chapter 12).
+- A reader's tutoring session on chapters 1 to 4 showed where the text
+  was thin. Most wrong answers were about depth in `lift` and
+  `instantiate`, so chapter 2 has two traces and an exercise to do by
+  hand. Chapter 3 lists the three refusals and says that `infer` does not
+  search. Chapter 4 says why there are both `const` and `fvar`, how an
+  arrow is stored, and why VAR lifts.
+- The same slips would come back later, so chapters 4 to 12 got the same
+  care. Printed step by step: whnf on `add2 zero` (6), `defEq` as a walk
+  (7), `2 + 2` by iota (9). By hand: VAR's lift (4) and the type of
+  `Tree.rec` (9). Side by side: proof, statement, `Prop` (5); a length as
+  parameter and as index (8); `defEq` and `Eq` (10). Peirce's law and the
+  axioms (12).
+- Every chapter ends with a quiz, and from chapter 2 on opens with two
+  questions about earlier ones: 72 questions, each option with its reason,
+  in `book/quiz/`. The gates check that one option is right and that its
+  place does not give it away.
+- In headless Chrome, Run on all 65 blocks: each output is the chapter's,
+  each exercise starts unsolved, each solution solves it.

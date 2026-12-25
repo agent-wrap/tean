@@ -1,0 +1,26 @@
+== recall
+? In `fun => fun => #1`, which binder does `#1` belong to?
+- The inner `fun` :: That one is `#0`, with no binder in between.
+- None, it is free :: It would take `#2` to point past both.
++ The outer `fun` :: One binder is crossed on the way.
+? `#1` stands at depth 0 and moves under one new binder. What must it become?
+- It stays `#1` :: Then it would point one binder short of where it did.
++ `#2` :: There is one more binder to cross.
+- `#0` :: An index drops when a binder is removed, not when one is added.
+== check
+? In `fun x : A => fun y : B => x`, what is the type of the whole term?
++ `A -> B -> A` :: The body has type `A`, and the two binders add `B ->` and then `A ->`.
+- `A` :: That is the type of the body, `x`. Each `fun` around it adds an arrow.
+- `B -> A` :: That is the type of the inner `fun`. One more is around it.
+? Which rule refuses `x x` when `x : A -> B`?
++ APP, because the argument has type `A -> B` and not `A` :: `x` is a function this time. It wants an `A` and is handed itself.
+- VAR, because `x` is unknown :: `x` is in scope, and VAR finds its type.
+- LAM, because the binder's type is wrong :: LAM never refuses by itself. It only records the type.
+? The checker meets `f a`, and `f : A`. What does it do?
++ It refuses at once :: `A` is not an arrow, so nothing can be called here.
+- It looks for some way to read `A` as a function type :: It never searches. `A` is a name and nothing else.
+- It tries a few steps and then gives up :: There is no trying and no limit. The answer is read off the tree.
+? Does every type have a term?
++ No :: Nothing closed has the type `A -> B`, for example. Chapter 5 uses that.
+- Yes, if you look long enough :: From an `A` alone there is no way to get a `B`.
+- Yes, by writing the type on a binder :: `fun x : A -> B => x` has the type `(A -> B) -> A -> B`, which is another type.

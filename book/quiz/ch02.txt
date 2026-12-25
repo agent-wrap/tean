@@ -1,0 +1,26 @@
+== recall
+? When must a substitution rename a binder?
+- Every time it goes under a binder :: That would be safe, and usually pointless. Only a clash of names is dangerous.
++ When the term going in has a free variable with the binder's name :: Without the rename, the binder would capture it.
+- When the body uses the binder's variable twice :: The number of uses does not matter. The clash of names does.
+? What does one step of `(fun x => x x) (fun x => x x)` give?
+- A smaller term :: Beta copied the argument twice and removed one `fun`. Nothing got smaller.
++ The same term :: That is why it never reaches a normal form.
+- An error :: The calculus has no errors. It fires the redex again, for ever.
+== check
+? An index sits inside a `fun`. Does lifting the whole term change it?
+- No, because it is inside :: It can sit inside and still point outside. `#1` under one `fun` does.
+- Yes, every index grows :: One that points at a binder inside the term moves along with that binder.
++ Only if it is at least the depth :: The test is index against depth, and the depth here is 1.
+? What is `#0 (fun => #0)` after a lift by 1?
+- `#1 (fun => #1)` :: The second `#0` is below its depth, 1. It is the `fun`'s own variable.
+- `#0 (fun => #1)` :: That is the wrong way round. Compare each index with the number of binders above it.
++ `#1 (fun => #0)` :: The first `#0` is at depth 0, so it points outside. The second belongs to the `fun`.
+? What is `instantiate(fun => #1, #4)`?
+- `fun => #4` :: The replacement passed one binder on its way in, so its index gains one.
+- `fun => #0` :: That is the case of an index above the depth. This one is equal to it.
++ `fun => #5` :: At depth 1, `#1` is the variable being replaced, and `#4` lifted by 1 is `#5`.
+? Which of these runs when a function is called?
+- `lift`, on the body :: `lift` makes room for a new binder. A call takes one away.
++ `instantiate`, on the body :: The binder disappears, and the argument takes the place of its variable.
+- `abstract`, on the argument :: `abstract` goes the other way: it turns a name into an index.

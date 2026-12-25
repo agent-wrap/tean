@@ -1,24 +1,16 @@
-import { type Expr, v, c, app, Lam, arrow, attempt } from "./terms.ts";
-import { addDef, defEq } from "./kernel3.ts";
-import { Nat, zero, num, natRec } from "./nat.ts";
-import { add } from "./add.ts";
+import { type Expr, v, c, app, Type, Pi, arrow, show } from "./terms.ts";
+import { infer, defEq, addInductive } from "./kernel3.ts";
 
-const mul = (m: Expr, n: Expr): Expr => app(c("mul"), m, n);
+// A tree is a leaf, or a node with two trees in it.
+const Tree = c("Tree");
+addInductive({ name: "Tree", params: [], indices: [], level: 1, ctors: [{ name: "leaf", fields: [] }, { name: "node", fields: [["l", Tree], ["r", Tree]] }] });
 
-// mul m zero     = zero
-// mul m (succ k) = add (mul m k) m
-attempt("def mul", () =>
-  addDef(
-    "mul",
-    arrow(Nat, arrow(Nat, Nat)),
-    Lam("m", Nat, Lam("n", Nat,
-      natRec(1,
-        Lam("_", Nat, Nat),
-        zero, // zero case
-        Lam("k", Nat, Lam("product", Nat, add(v("product"), zero))), // TODO: `product` is mul m k
-        v("n")))),
-  ),
-);
+// Write the type of Tree.rec before the kernel shows you its own.
+const C = (t: Expr): Expr => app(v("C"), t);
+const [l, r] = [v("l"), v("r")];
+const leafCase = C(c("leaf"));
+const nodeCase = Pi("l", Tree, Pi("r", Tree, arrow(C(l), C(app(c("node"), l, r))))); // TODO: one result per smaller tree
+const yours = Pi("C", arrow(Tree, Type), arrow(leafCase, arrow(nodeCase, Pi("t", Tree, C(v("t"))))));
 
-const ok = defEq(mul(num(2), num(3)), num(6));
-console.log(ok ? "✓ 2 * 3 == 6" : "✗ 2 * 3 is not 6 yet");
+console.log(`yours: ${show(yours)}`);
+console.log(defEq(yours, infer(c("Tree.rec", 1))) ? "✓ the kernel derived the same type" : "✗ the kernel derived a different type");

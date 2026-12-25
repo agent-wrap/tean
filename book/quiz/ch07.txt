@@ -1,0 +1,26 @@
+== recall
+? Where does `whnf` stop?
+- When nothing in the term can be reduced :: That is the full normal form. `whnf` can leave work inside.
++ When the head is settled :: The arguments may still have reductions waiting in them.
+- After one step :: It repeats until the head cannot move.
+? `h : P` and `P : Prop`. Which one is the proof?
+- `P` :: `P` is the statement.
+- `Prop` :: `Prop` is what all statements have as their type.
++ `h` :: Its type is the statement it proves.
+== check
+? `defEq m n` answers no, for two unknown numbers. What do you know?
++ Computing did not show them equal :: That is all a no ever means. There may still be a proof.
+- `m` and `n` are different numbers :: Nobody said that. They could turn out to be the same.
+- The two terms have different types :: Both are a `Nat` here.
+? Which function calls `defEq` when it checks `f a`?
++ `infer`, in its APP case :: The type of `a` must equal the input type of `f`, up to computation.
+- `whnf` :: `whnf` only rewrites. It never compares and never asks for a type.
+- `addDef` only :: `addDef` calls it too, once per definition. Every application needs it as well.
+? `h1` and `h2` both prove `P`, in different ways. Are they equal for the kernel?
+- Only if they reduce to the same tree :: That is how data is compared. Proofs have a rule of their own.
+- No, they are different terms :: Different trees, but both are proofs of one proposition.
++ Yes, by proof irrelevance :: Nothing may depend on which proof you have.
+? Why is `succ` equal to `fun x => succ x`?
++ By eta: they do the same to every argument :: `defEq` tries it when one side is a `fun` and the other is not.
+- Because `succ` unfolds to it :: `succ` has no value here, so delta has nothing to do.
+- By beta :: Nothing is being called, so there is no redex.

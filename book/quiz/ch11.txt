@@ -1,0 +1,22 @@
+== recall
+? Which of these do you *not* have to trust in a verified program?
+- The statement :: Nobody else can tell whether it says what you meant.
++ The proof :: The kernel checks all of it, whoever or whatever wrote it.
+- The axioms :: Everything accepted stands on them.
+? What is the difference between a theorem and an axiom?
+- A theorem is about numbers :: Both can be about anything.
+- An axiom is always true :: You can declare a false one. The kernel will not notice.
++ A theorem comes with a proof that was checked :: An axiom is a type with nothing behind it.
+== check
+? A kernel has no eta rule. What goes wrong?
++ It refuses some true theorems :: That is incomplete, and safe.
+- It accepts false proofs :: Eta only makes it say "equal" more often. Without it the kernel says so less.
+- Nothing at all :: Proofs that need the rule stop checking.
+? A kernel checks the whole of a large library with no errors. What does that show?
+- It is sound :: A missing check would pass too. Nothing in the library aims at it.
+- It has no bugs :: It has none that make it refuse this library.
++ It is not badly incomplete :: Only a forgery tests the other direction.
+? Positivity is switched off. What does `boom` show?
+- The kernel runs for ever :: Nothing even computed. Each step type checked.
++ Everything can be proved :: From one proof of `False`, any statement follows.
+- `Bad` cannot be declared :: That is what the rule was for. It is off.

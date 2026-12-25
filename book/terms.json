@@ -15,7 +15,6 @@
     "   first on the card, because a reader who stalls is usually stalling",
     "   on a symbol.",
     "",
-    "",
     "An entry may set \"gate\": false to opt out of job 1 — only for",
     "terms that are also ordinary English. It must then carry a",
     "`gateNote` saying why, and the gate counts the exemptions out loud.",
@@ -42,7 +41,7 @@
       "chapter": 3,
       "symbol": "Γ ⊢ e : α",
       "say": "in context gamma, e has type alpha",
-      "gloss": "The judgment the whole book computes. Γ (gamma) lists the free variables in scope with their types; ⊢ is called a turnstile."
+      "gloss": "The judgment the whole book computes. Γ (gamma) lists the types of the binders around e, nearest first; ⊢ is called a turnstile."
     },
     "arrow": {
       "chapter": 3,
@@ -69,7 +68,7 @@
     "free variable": {
       "chapter": 1,
       "say": "free variable",
-      "gloss": "A variable occurrence bound by nothing in the term. In the checker, a serial-numbered stand-in used while working under a binder; its type lives in a side table."
+      "gloss": "A variable occurrence bound by nothing in the term. From chapter 2 on it is the only kind of variable that still has a name."
     },
     "alpha-equivalence": {
       "chapter": 1,
@@ -168,12 +167,12 @@
     "parameter": {
       "chapter": 8,
       "say": "parameter",
-      "gloss": "An argument of the declared type that is fixed across every constructor — a list's element type, for instance."
+      "gloss": "An argument of the declared type that is fixed across every constructor, such as a list's element type."
     },
     "positivity": {
       "chapter": 8,
       "say": "strict positivity",
-      "gloss": "The declared type may appear as the result of a constructor argument's type, never to the left of an arrow inside it."
+      "gloss": "The type being declared may appear as what a constructor's field finally returns, never as something the field takes as input."
     },
     "projection": {
       "chapter": 12,
@@ -184,9 +183,9 @@
     "structure": {
       "chapter": 12,
       "say": "structure",
-      "gloss": "A data type with exactly one constructor and no indices. Gets field access and one extra definitional equality.",
+      "gloss": "A data type with exactly one constructor, no indices and no recursive field. Gets field access and one extra definitional equality.",
       "gate": false,
-      "gateNote": "An ordinary English word as well as a technical one: chapter 6 says \"union-find structure\" in the everyday sense. The forward-reference gate cannot tell word senses apart, so this entry is card-only."
+      "gateNote": "An ordinary English word as well as a technical one, and the forward-reference gate cannot tell word senses apart, so this entry is card-only."
     },
     "recursor": {
       "chapter": 9,
@@ -202,12 +201,17 @@
     "minor premise": {
       "chapter": 9,
       "say": "minor premise",
-      "gloss": "One per constructor: show the motive holds there, given it holds for every recursive argument."
+      "gloss": "One per constructor: the case for that constructor, given its fields and the results for its recursive fields."
     },
     "major premise": {
       "chapter": 9,
       "say": "major premise",
-      "gloss": "The value actually being destructed — the last argument of the recursor."
+      "gloss": "The value being taken apart. The last argument of the recursor."
+    },
+    "large elimination": {
+      "chapter": 9,
+      "say": "large elimination",
+      "gloss": "Taking a proof apart to build data. Allowed only when the data could not reveal which proof it came from."
     },
     "iota": {
       "chapter": 9,
@@ -223,7 +227,7 @@
       "chapter": 12,
       "symbol": "Quot r",
       "say": "quote r",
-      "gloss": "The type where r-related elements are identified. Four kernel-built constants and one computation rule."
+      "gloss": "The type where r-related elements are identified. `Quot` and three more constants built into the kernel, one computation rule, and an axiom."
     },
     "NDJSON": {
       "chapter": 13,
@@ -233,7 +237,7 @@
     "lean4export": {
       "chapter": 13,
       "say": "lean-four-export",
-      "gloss": "The tool that writes a checked Lean library out in that format, including the githash of the kernel that checked it."
+      "gloss": "The tool that writes a checked Lean library out in that format, including the githash of the Lean that checked it. Part of Lean itself since version 4.35."
     }
   }
 }

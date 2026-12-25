@@ -1,13 +1,19 @@
-import { v, show } from "./terms.ts";
-import { whnf, defEq } from "./kernel3.ts";
-import { zero, num } from "./nat.ts";
+import { type Expr, v, show, spine, Lam } from "./terms.ts";
+import { whnf } from "./kernel3.ts";
+import { Nat, num, succ } from "./nat.ts";
 import { add } from "./add.ts";
 
-// One call to whnf: the head is settled, the rest is left alone.
-console.log(show(whnf(add(num(2), num(1)))));
+// The two long arguments of add's recursor, printed as C and S.
+const C = show(Lam("_", Nat, Nat), [], true); // the motive
+const S = show(Lam("k", Nat, Lam("sum", Nat, succ(v("sum")))), [], true); // the succ case
+const short = (e: Expr): string => show(e).replaceAll(C, "C").replaceAll(S, "S");
 
-console.log(`2 + 3 == 5 : ${defEq(add(num(2), num(3)), num(5))}`);
-console.log(`2 + 3 == 6 : ${defEq(add(num(2), num(3)), num(6))}`);
-
-// A variable is not a constructor, so the recursor cannot choose a case.
-console.log(show(whnf(add(zero, v("n")))));
+// Settle the head, then go inside the succ and do it again.
+let e = add(num(2), num(2));
+for (let more = true; more; ) {
+  const next = whnf(e);
+  console.log(`${short(e).padEnd(16)} ~>  ${short(next)}`);
+  const inner = spine(next)[1][0];
+  more = inner !== undefined && /rec/.test(show(inner));
+  if (more && inner !== undefined) e = inner;
+}

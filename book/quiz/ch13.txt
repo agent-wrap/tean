@@ -1,0 +1,22 @@
+== recall
+? What does "opaque" mean for a definition?
+- Its value is never checked :: It is checked once, like any other.
+- Its name is hidden from other files :: The name is as public as any.
++ Its value is checked, and then never unfolded :: No later proof can depend on what is inside.
+? Expression 6 in a file is `#1`. What is that?
++ A variable that belongs to the second binder out :: It is chapter 2's index.
+- The variable named 1 :: Variables have no names here.
+- The first line of the file :: Lines are referred to by index, but this is a term.
+== check
+? A checker crashes on a forged file. Has it passed the test?
+- Yes, the file was not accepted :: A checker that falls over has not judged anything.
+- Yes, if it printed an error :: The exit code is the verdict.
++ No, it counts as declined :: Only a refusal, exit code 1, is the right answer.
+? Two checkers accept a file. What would it take for it to be false?
++ A bug in both that the same file fits :: That is why different authors and languages help.
+- A bug in either one :: One correct checker is enough to stop it.
+- A mistake in the proof :: Finding those is what both of them do.
+? A language model wrote the proof. What more must you trust?
+- The model :: It can be wrong as often as it likes. The kernel refuses those attempts.
++ Nothing :: The proof was never on the list, and neither was its author.
+- The prompt :: Read the statement. How the proof was found does not matter.

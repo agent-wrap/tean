@@ -1,10 +1,13 @@
-import { type Expr, v, Type, Lam, show } from "./terms.ts";
+import { type Expr, bvar, Type, showIndices } from "./terms.ts";
 import { infer } from "./kernel1.ts";
 
-// In TypeScript:  const first = <A, B>(x: A, y: B): A => x
-// Here the type arguments are ordinary arguments. Finish the term.
-const first: Expr = Lam("A", Type, Lam("B", Type, Lam("x", v("A"), v("x")))); // TODO: the argument y : B is missing
+// Inside:  fun A : Type => fun x : A => fun y : A => ...
+// Nearest binder first, each type as it was written at its own binder.
+const ctx: Expr[] = [bvar(1), bvar(0), Type]; // y : #1,  x : #0,  A : Type
 
-const got = show(infer(first));
-console.log(got);
-console.log(got === "(A : Type) -> (B : Type) -> A -> B -> A" ? "✓ that is the type" : "✗ not the wanted type yet");
+// VAR lifts what it finds at position i by i + 1. What does it answer?
+const answers: [question: string, yours: Expr, truth: Expr][] = [
+  ["the type of #0, which is y", bvar(1), infer(bvar(0), ctx)], // TODO: your answer goes in the middle
+  ["the type of #1, which is x", bvar(0), infer(bvar(1), ctx)], // TODO: and here
+];
+for (const [question, yours, truth] of answers) console.log(`${showIndices(yours) === showIndices(truth) ? "✓" : "✗"} ${question} : ${showIndices(yours)}`);

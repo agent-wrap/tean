@@ -1,16 +1,13 @@
-import { v, c, app, Type, Pi, arrow, attempt } from "./terms.ts";
+import { v, c, app, Prop, Type, Pi, arrow, attempt } from "./terms.ts";
 import { infer, addAxiom } from "./kernel1.ts";
 
-const Nat = c("Nat");
 addAxiom("Nat", Type);
-addAxiom("zero", Nat);
-addAxiom("succ", arrow(Nat, Nat));
-addAxiom("add", arrow(Nat, arrow(Nat, Nat)));
-addAxiom("Vec", arrow(Nat, Type));
-addAxiom("zeros", Pi("n", Nat, app(c("Vec"), v("n"))));
-addAxiom("first2", arrow(app(c("Vec"), app(c("succ"), app(c("succ"), c("zero")))), Nat)); // wants a Vec 2
+addAxiom("Eq", arrow(c("Nat"), arrow(c("Nat"), Prop))); // Eq a b: "a equals b"
 
-const one = app(c("succ"), c("zero"));
-const two = app(c("succ"), one);
-attempt("first2 (zeros 2)", () => infer(app(c("first2"), app(c("zeros"), two))));
-attempt("first2 (zeros (1 + 1))", () => infer(app(c("first2"), app(c("zeros"), app(c("add"), one, one)))));
+// A statement about every number.
+attempt("(n : Nat) -> Eq n n", () => infer(Pi("n", c("Nat"), app(c("Eq"), v("n"), v("n")))));
+// A statement about every statement.
+attempt("(p : Prop) -> p -> p", () => infer(Pi("p", Prop, arrow(v("p"), v("p")))));
+// Not a statement: a type of functions.
+attempt("Nat -> Nat", () => infer(arrow(c("Nat"), c("Nat"))));
+attempt("(A : Type) -> A -> A", () => infer(Pi("A", Type, arrow(v("A"), v("A")))));
