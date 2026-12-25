@@ -21,10 +21,15 @@ jobs:
       # The book's references and the generated rules appendix carry
       # links (DOIs, pinned GitHub blobs, relative repo paths). Accept
       # 403/429: some DOI landing pages bot-wall while still resolving.
+      # One is excluded: Springer answers 503 to scripts for it. The DOI
+      # itself resolves (doi.org/api/handles/10.1007/BFb0014058).
       - name: book link check
         uses: lycheeverse/lychee-action@v2
         with:
-          args: --no-progress --accept 200,201,202,203,204,206,301,302,403,429 'book/**/*.md'
+          args: >-
+            --no-progress --accept 200,201,202,203,204,206,301,302,403,429
+            --exclude '^https://doi\.org/10\.1007/BFb0014058$'
+            'book/**/*.md'
           fail: true
       # Pinned to one published round. The unpinned URL always serves the
       # newest suite, which since November 2026 uses an export format and

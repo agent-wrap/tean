@@ -1095,8 +1095,13 @@ ran the current arena suite, and carried out each "Break it" step.
   `renovation/` is refused, except two whose bad bytes the translation
   itself removed (the originals are refused). 18 of 70 `renovation/`
   files are accepted: they test 4.38 rules this checker does not have.
-- CI had failed since 2026-11-22 because it fetched the newest suite. It
-  is pinned to round 2026-09.
+- CI had failed since 2026-11-22. It fetched the newest suite, and that
+  day's had new files. On `good/perf/proj-applied-struct` the checker ran
+  out of stack, and 40 s after the last result the runner was shut down
+  (exit 143), cause unknown. CI is pinned to round 2026-09, which has
+  neither. Open: whether the stack overflow is still there. Only the
+  Lean 4.38 version of the file is at hand, and that one is refused
+  earlier, over the recursor of `PProd`.
 
 **The book's kernel (`book/tryit/kernel3.ts`)**
 
