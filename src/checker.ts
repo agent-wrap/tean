@@ -8,27 +8,32 @@ import { Name } from "./kernel/name.ts";
 import { type Expr, exprEq } from "./kernel/expr.ts";
 import { KernelError } from "./kernel/error.ts";
 import {
-  Environment, checkDuplicatedUnivParams, type ConstantVal, type DefinitionSafety, } from "./kernel/env.ts";
+  Environment, checkDuplicatedUnivParams, type ConstantVal } from "./kernel/env.ts";
 import { TypeChecker } from "./kernel/tc.ts";
 import { addInductive, type InductiveDecl, type InductiveType } from "./kernel/inductive.ts";
 import { addQuot, checkExportedQuot } from "./kernel/quot.ts";
+import { noteDeclaration } from "./kernel/primitive.ts";
 import { isWeakened } from "./kernel/weaken.ts";
-import { ParseError } from "./export/parser.ts";
+import { ParseError, UnsupportedFormat } from "./export/parser.ts";
 import type { ExpDecl, ExpInductive } from "./export/parser.ts";
 import { type Result, ok, err } from "./result.ts";
 
 /**
  * A typed boundary failure. "refusal" means the kernel or parser refused
  * the input (arena exit code 1). "bug" means the checker itself broke
- * (arena exit code 3). The classification happens here, once.
+ * (arena exit code 3). "unsupported" means it gave no verdict (exit code
+ * 2, which the arena calls declining). The classification happens here,
+ * once.
  */
 export type CheckFailure =
   | { kind: "refusal"; code: string; message: string }
+  | { kind: "unsupported"; message: string }
   | { kind: "bug"; message: string };
 
 function toCheckFailure(e: unknown): CheckFailure {
   if (e instanceof KernelError) return { kind: "refusal", code: e.code, message: e.message };
   if (e instanceof ParseError) return { kind: "refusal", code: "parse", message: e.message };
+  if (e instanceof UnsupportedFormat) return { kind: "unsupported", message: e.message };
   return { kind: "bug", message: e instanceof Error ? e.message : String(e) };
 }
 
@@ -77,8 +82,9 @@ export class Checker {
           if (!tc2.isDefEq(valType, d.type))
             throw new KernelError("typeMismatch", `definition '${d.name}': value type does not match declared type`);
         } else {
-          const safety: DefinitionSafety = d.safety === "partial" ? "safe" : "safe";
-          const tc = new TypeChecker(this.env, safety);
+          // A `partial` definition is checked like a safe one; what differs
+          // is who may mention it (`inferConstant`).
+          const tc = new TypeChecker(this.env, "safe");
           this.checkConstantVal(cv, tc);
           const valType = tc.check(d.value, d.levelParams);
           if (!tc.isDefEq(valType, d.type))
@@ -93,7 +99,7 @@ export class Checker {
         this.checkConstantVal(cv, tc);
         // [R: WF-THM-PROP] weakened only by the forgery gate.
         if (!isWeakened("WF-THM-PROP") && !tc.isProp(d.type))
-          throw new KernelError("typeMismatch", `theorem '${d.name}': type is not a proposition`);
+          throw new KernelError("thmNotProp", `theorem '${d.name}': type is not a proposition`);
         const valType = tc.check(d.value, d.levelParams);
         if (!tc.isDefEq(valType, d.type))
           throw new KernelError("typeMismatch", `theorem '${d.name}': value type does not match declared type`);
@@ -124,6 +130,7 @@ export class Checker {
         this.addInductiveDecl(d);
         break;
     }
+    for (const name of d.kind === "inductive" ? d.types.map((t) => t.name) : [d.name]) noteDeclaration(this.env, name);
     this.declsChecked++;
   }
 
@@ -188,6 +195,7 @@ export class Checker {
         !sameNames(got.ctors, t.ctors) ||
         got.isRec !== t.isRec ||
         got.isUnsafe !== t.isUnsafe ||
+        got.numNested !== t.numNested ||
         got.isReflexive !== t.isReflexive ||
         !sameTypeModuloLparams(t.levelParams, t.type, got.cv.lparams, got.cv.type)
       )

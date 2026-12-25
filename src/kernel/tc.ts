@@ -43,6 +43,7 @@ import {
 import { KernelError } from "./error.ts";
 import {
   Environment, type Decl, type DefinitionSafety, type RecVal, type Hints, compareHints, declHasValue, declIsUnsafe, recMajorIdx, isNonRecStructure, } from "./env.ts";
+import { checkStringLiterals } from "./primitive.ts";
 import { isWeakened } from "./weaken.ts";
 
 // ---------------------------------------------------------------------------
@@ -317,11 +318,20 @@ const debugChurn =
       })()
     : null;
 
+const eagerReduceName = Name.simple("eagerReduce");
+const isEagerReduce = (e: Expr): boolean => {
+  const f = getAppFn(e);
+  return f.kind === ExprKind.Const && f.name === eagerReduceName && getAppNumArgs(e) === 2;
+};
+
 export class TypeChecker {
   readonly env: Environment;
   lctx: LocalCtx;
   private definitionSafety: DefinitionSafety;
   private lparams: Name[] | null = null;
+  /** On while checking an argument written `eagerReduce _ h`: the term asks
+   *  for literal arithmetic and Bool evaluation even under free variables. */
+  private eagerReduce = false;
 
   private inferTypeCache: [ExprMap<Expr>, ExprMap<Expr>] = [new ExprMap(), new ExprMap()];
   private whnfCoreCache = new ExprMap<Expr>();
@@ -457,7 +467,11 @@ export class TypeChecker {
       const fType = this.ensurePiCore(this.inferTypeCore(e.fn, inferOnly), e);
       const aType = this.inferTypeCore(e.arg, inferOnly);
       const dType = fType.type;
-      if (!this.isDefEq(aType, dType)) {
+      const eagerBefore = this.eagerReduce;
+      if (isEagerReduce(e.arg)) this.eagerReduce = true;
+      const same = this.isDefEq(aType, dType);
+      this.eagerReduce = eagerBefore;
+      if (!same) {
         throw new KernelError("typeMismatch", `application type mismatch at\n  ${exprToString(e)}\nargument type\n  ${exprToString(aType)}\nexpected type\n  ${exprToString(dType)}`,
         );
       }
@@ -539,7 +553,15 @@ export class TypeChecker {
   }
 
   private inferLit(e: Lit): Expr {
-    if (typeof e.val === "bigint") checkNatSize(natSizeBytes(e.val));
+    // The type of a literal is a constant the file declares, so the file
+    // must have declared the right one (primitive.ts).
+    if (typeof e.val === "bigint") {
+      if (!this.env.natLiterals)
+        throw new KernelError("literal", "a numeral needs `Nat` to be the inductive type with `zero` and `succ`");
+      checkNatSize(natSizeBytes(e.val));
+    } else {
+      checkStringLiterals(this.env, stringLitToConstructor);
+    }
     return litType(e);
   }
 
@@ -640,10 +662,9 @@ export class TypeChecker {
         break;
     }
 
-    if (!cheapRec && !cheapProj) {
-      const cached = this.whnfCoreCache.get(e);
-      if (cached !== undefined) return cached;
-    }
+    // Only full results are stored, but every mode may use one.
+    const cached = this.whnfCoreCache.get(e);
+    if (cached !== undefined) return cached;
 
     let r: Expr;
     switch (e.kind) {
@@ -697,7 +718,7 @@ export class TypeChecker {
     return r;
   }
 
-  private isDelta(e: Expr): Extract<Decl, { kind: "def" | "thm" | "opaque" }> | null {
+  private isDelta(e: Expr): Extract<Decl, { kind: "def" | "thm" }> | null {
     const f = getAppFn(e);
     if (f.kind !== ExprKind.Const) return null;
     const info = this.env.find(f.name);
@@ -794,7 +815,7 @@ export class TypeChecker {
     if (nargs !== 2) return null;
     const f = (e.fn as App).fn;
     if (f.kind !== ExprKind.Const || f.levels.length !== 0) return null;
-    if (natBinOps.has(f.name)) return { op: f.name, args: [(e.fn as App).arg, e.arg] };
+    if (natBinOps.has(f.name) && this.env.nativeNatOps.has(f.name)) return { op: f.name, args: [(e.fn as App).arg, e.arg] };
     return null;
   }
 
@@ -844,6 +865,9 @@ export class TypeChecker {
    * arithmetic chains deep enough to exhaust 640k frames
    * (docs/NOTEBOOK.md 2026-10-16). Non-arithmetic subterms still go
    * through one whnf call each; only the arithmetic spine is iterative.
+   *
+   * An operation whose arguments are not literals is unfolded instead, as
+   * the C++ kernel does.
    */
   private natEvalToLit(e0: Expr): bigint | null {
     interface VisitFrame {
@@ -854,9 +878,29 @@ export class TypeChecker {
     interface ApplyFrame {
       kind: 1;
       op: Name;
+      e: Expr;
+      /** How many values were on the stack before this one's arguments. */
+      base: number;
     }
     const stack: (VisitFrame | ApplyFrame)[] = [{ kind: 0, e: e0, whnfed: false }];
     const values: bigint[] = [];
+    // An argument did not reach a literal, so the arithmetic around it
+    // cannot run natively. It may still reach one by unfolding: `x * 0` is
+    // 0 for any x. Try that from the innermost operation outward. False
+    // when nothing is left to try.
+    const unfoldInstead = (): boolean => {
+      while (stack.length > 0) {
+        const f = stack.pop()!;
+        if (f.kind === 0) continue;
+        values.length = f.base;
+        const lit = this.isNatLitExt(this.whnf(f.e));
+        if (lit !== null) {
+          values.push(lit);
+          return true;
+        }
+      }
+      return false;
+    };
     while (stack.length > 0) {
       const f = stack.pop()!;
       if (f.kind === 1) {
@@ -879,21 +923,33 @@ export class TypeChecker {
       }
       const arith = this.natOpHead(f.e);
       if (arith !== null) {
-        stack.push({ kind: 1, op: arith.op });
+        // An operation already seen to be stuck: do not walk it again.
+        const known = this.whnfCache.get(f.e);
+        if (known !== undefined) {
+          const v = this.isNatLitExt(known);
+          if (v !== null) values.push(v);
+          else if (!unfoldInstead()) return null;
+          continue;
+        }
+        stack.push({ kind: 1, op: arith.op, e: f.e, base: values.length });
         for (let i = arith.args.length - 1; i >= 0; i--) {
           stack.push({ kind: 0, e: arith.args[i]!, whnfed: false });
         }
         continue;
       }
-      if (f.whnfed) return null; // whnf made no progress toward a literal
-      const w = this.whnf(f.e);
-      if (w === f.e || exprEq(w, f.e)) return null;
+      const w = f.whnfed ? f.e : this.whnf(f.e);
+      if (w === f.e || exprEq(w, f.e)) {
+        // whnf made no progress toward a literal
+        if (!unfoldInstead()) return null;
+        continue;
+      }
       stack.push({ kind: 0, e: w, whnfed: true });
     }
     return values.pop() ?? null;
   }
 
   private reduceNat(e: Expr): Expr | null {
+    if (!this.env.natLiterals) return null;
     const nargs = getAppNumArgs(e);
     if (nargs === 1) {
       const f = (e as App).fn;
@@ -911,6 +967,7 @@ export class TypeChecker {
     const f = (app.fn as App).fn;
     if (f.kind !== ExprKind.Const || f.levels.length !== 0) return null;
     const n = f.name;
+    if (!this.env.nativeNatOps.has(n)) return null;
     if (n === natBeq || n === natBle) {
       const v1 = this.natEvalToLit((app.fn as App).arg);
       if (v1 === null) return null;
@@ -1283,16 +1340,7 @@ export class TypeChecker {
       const r = this.isDefEqOffset(tn, sn);
       if (r !== Lbool.Undef) return { t: tn, s: sn, result: r };
 
-      // DIVERGENCE [R: RED-NAT]: the C++ kernel gates this on `!has_fvar`
-      // for both sides, as a cost guard. That gate is SYNTACTIC: a
-      // let-bound fvar makes hasFVar true while the term is definitionally
-      // closed, and skipping reduceNat here sends `Nat.beq` into its unary
-      // `._f` form — measured at ~4.3e9 reduction steps on
-      // Char.ofOrdinal._proof_3 in the real `init` corpus. We run it
-      // ungated; it returns null unless both arguments whnf to literals,
-      // so it can only fail sooner, never answer differently.
-      // Full reasoning and evidence: docs/DIVERGENCES.md.
-      {
+      if ((!tn.hasFVar && !sn.hasFVar) || this.eagerReduce) {
         const tV = this.reduceNat(tn);
         if (tV !== null) return { t: tn, s: sn, result: toLbool(this.isDefEqCore(tV, sn)) };
         const sV = this.reduceNat(sn);
@@ -1374,7 +1422,7 @@ export class TypeChecker {
     if (r !== Lbool.Undef) return r === Lbool.True;
 
     // Basic support for proofs by reflection: fully reduce against Bool.true.
-    if (!t.hasFVar && s.kind === ExprKind.Const && (s).name === boolTrue) {
+    if ((!t.hasFVar || this.eagerReduce) && s.kind === ExprKind.Const && (s).name === boolTrue) {
       const w = this.whnf(t);
       if (w.kind === ExprKind.Const && (w).name === boolTrue) return true;
     }

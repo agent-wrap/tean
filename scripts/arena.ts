@@ -12,7 +12,7 @@ import { join } from "node:path";
 interface TestResult {
   file: string;
   expected: "good" | "bad";
-  outcome: "accepted" | "refused" | "crashed" | "timeout";
+  outcome: "accepted" | "refused" | "declined" | "crashed" | "timeout";
   ok: boolean;
   ms: number;
   note: string;
@@ -54,6 +54,8 @@ async function runOne(file: string, expected: "good" | "bad", timeoutSec: number
     outcome = "accepted";
   } else if (exitCode === 1) {
     outcome = "refused";
+  } else if (exitCode === 2) {
+    outcome = "declined";
   } else {
     outcome = "crashed";
   }

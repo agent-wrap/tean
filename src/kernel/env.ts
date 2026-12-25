@@ -92,8 +92,13 @@ export function declIsUnsafe(d: Decl): boolean {
   }
 }
 
-export function declHasValue(d: Decl): d is Extract<Decl, { kind: "def" | "thm" | "opaque" }> {
-  return d.kind === "def" || d.kind === "thm" || d.kind === "opaque";
+/**
+ * Can this constant be unfolded? An `opaque` cannot: its value is checked
+ * once, when it is declared, and no rule ever looks at it again
+ * (`has_value` in declaration.h, whose `allow_opaque` is false by default).
+ */
+export function declHasValue(d: Decl): d is Extract<Decl, { kind: "def" | "thm" }> {
+  return d.kind === "def" || d.kind === "thm";
 }
 
 export function recMajorIdx(r: RecVal): number {
@@ -103,6 +108,11 @@ export function recMajorIdx(r: RecVal): number {
 export class Environment {
   private map: Map<number, Decl>;
   quotInitialized: boolean;
+  /** What primitive.ts has established about this file's `Nat` and
+   *  `String`. All off until the declarations have earned them. */
+  natLiterals = false;
+  stringLiterals = false;
+  readonly nativeNatOps = new Set<Name>();
 
   constructor(map?: Map<number, Decl>, quotInitialized = false) {
     this.map = map ?? new Map<number, Decl>();
@@ -110,7 +120,11 @@ export class Environment {
   }
 
   clone(): Environment {
-    return new Environment(new Map(this.map), this.quotInitialized);
+    const e = new Environment(new Map(this.map), this.quotInitialized);
+    e.natLiterals = this.natLiterals;
+    e.stringLiterals = this.stringLiterals;
+    for (const n of this.nativeNatOps) e.nativeNatOps.add(n);
+    return e;
   }
 
   find(n: Name): Decl | undefined {

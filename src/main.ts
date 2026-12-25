@@ -3,13 +3,15 @@
  *
  *   bun run src/main.ts <file.ndjson> [--keep-going] [--quiet]
  *
- * Exit code 0: every declaration checked. Nonzero: a declaration failed.
+ * Exit code 0: every declaration checked. 1: something was refused.
+ * 2: no verdict, the file is in a format this checker does not read.
+ * 3: the checker itself broke.
  *
  * The file streams line by line: the real-world corpora (std is 569 MB)
  * exceed V8's maximum string length, so the whole-file read is not an
  * option (measured; see docs/NOTEBOOK.md 2026-10-16).
  */
-import { ExportParser } from "./export/parser.ts";
+import { ExportParser, ParseError } from "./export/parser.ts";
 import { Checker, tryStep, type CheckFailure } from "./checker.ts";
 import type { ExpDecl } from "./export/parser.ts";
 
@@ -45,10 +47,34 @@ function declNamesOf(decl: ExpDecl): string[] {
   return [decl.name.toString()];
 }
 
+/**
+ * The lines of a file. Two things the standard line reader gets wrong for
+ * this format: it turns bytes that are not UTF-8 into a replacement
+ * character instead of failing, and it also breaks lines at U+2028, which
+ * may appear inside a string.
+ */
+async function* readLines(path: string): AsyncGenerator<string> {
+  const { createReadStream } = await import("node:fs");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decode = (chunk?: Uint8Array): string => {
+    try {
+      return chunk === undefined ? decoder.decode() : decoder.decode(chunk, { stream: true });
+    } catch {
+      throw new ParseError("the file is not valid UTF-8");
+    }
+  };
+  let rest = "";
+  for await (const chunk of createReadStream(path)) {
+    const lines = (rest + decode(chunk as Uint8Array)).split("\n");
+    rest = lines.pop() ?? "";
+    yield* lines;
+  }
+  rest += decode();
+  if (rest !== "") yield rest;
+}
+
 export async function checkFile(path: string, keepGoing: boolean): Promise<CheckResult> {
   const start = performance.now();
-  const { createReadStream } = await import("node:fs");
-  const { createInterface } = await import("node:readline");
   const parser = new ExportParser();
   const checker = new Checker();
   const failures: Failure[] = [];
@@ -62,7 +88,7 @@ export async function checkFile(path: string, keepGoing: boolean): Promise<Check
   const recordFailure = (decl: ExpDecl | null, declLabel: string, failure: CheckFailure): void => {
     failures.push({ decl: declLabel, failure });
     let root = declLabel;
-    let code = failure.kind === "refusal" ? failure.code : "bug";
+    let code = failure.kind === "refusal" ? failure.code : failure.kind;
     if (failure.kind === "refusal" && failure.code === "unknownConstant") {
       const m = /unknown constant '([^']+)'/.exec(failure.message);
       const hit = m?.[1] !== undefined ? rootOf.get(m[1]) : undefined;
@@ -85,11 +111,20 @@ export async function checkFile(path: string, keepGoing: boolean): Promise<Check
   const traceFromEnv = process.env["TEAN_TRACE_FROM"];
   const traceFrom = traceFromEnv !== undefined ? Number(traceFromEnv) : null;
   let lastDecl = "";
-  const rl = createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity });
   let lineNo = 0;
-  let stop = false;
-  for await (const line of rl) {
-    if (stop) continue; // drain the stream after a fatal failure
+  const lines = readLines(path);
+  for (;;) {
+    let line: string;
+    try {
+      const next = await lines.next();
+      if (next.done === true) break;
+      line = next.value;
+    } catch (e) {
+      // The bytes themselves are bad, and there is no next line to go to.
+      if (!(e instanceof ParseError)) throw e;
+      recordFailure(null, `<line ${lineNo + 1}>`, { kind: "refusal", code: "parse", message: e.message });
+      break;
+    }
     lineNo++;
     if (progress && lineNo % 100000 === 0) {
       console.error(
@@ -99,7 +134,7 @@ export async function checkFile(path: string, keepGoing: boolean): Promise<Check
     const parsed = tryStep(() => parser.processLine(line));
     if (!parsed.ok) {
       recordFailure(null, `<line ${lineNo}>`, parsed.error);
-      if (!keepGoing) stop = true;
+      if (!keepGoing || parsed.error.kind === "unsupported") break;
       continue;
     }
     const decl = parsed.value;
@@ -121,7 +156,7 @@ export async function checkFile(path: string, keepGoing: boolean): Promise<Check
     }
     if (!checked.ok) {
       recordFailure(decl, declName, checked.error);
-      if (!keepGoing) stop = true;
+      if (!keepGoing) break;
     }
   }
 
@@ -160,12 +195,14 @@ async function main(args: string[]): Promise<void> {
       }
     } else {
       for (const f of result.failures) {
-        const tag = f.failure.kind === "refusal" ? f.failure.code : "BUG";
+        const tag = f.failure.kind === "refusal" ? f.failure.code : f.failure.kind.toUpperCase();
         console.error(`FAIL [${tag}] ${f.decl}: ${f.failure.message}`);
       }
     }
-    // Arena convention: 1 = proof rejected, >2 = a bug in the checker.
-    process.exit(result.failures.every((f) => f.failure.kind === "refusal") ? 1 : 3);
+    // Arena convention: 1 = proof rejected, 2 = declined, above 2 = a bug
+    // in the checker. A bug outranks the others.
+    const kinds = new Set(result.failures.map((f) => f.failure.kind));
+    process.exit(kinds.has("bug") ? 3 : kinds.has("unsupported") ? 2 : 1);
   }
 }
 

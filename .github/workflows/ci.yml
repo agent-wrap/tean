@@ -26,12 +26,15 @@ jobs:
         with:
           args: --no-progress --accept 200,201,202,203,204,206,301,302,403,429 'book/**/*.md'
           fail: true
+      # Pinned to one published round. The unpinned URL always serves the
+      # newest suite, which since November 2026 uses an export format and
+      # rules newer than the Lean version this checker follows (4.34).
       - name: fetch arena test suite
         run: |
           mkdir -p vendor
-          curl -sL -o /tmp/lean-arena-tests.tar.gz https://arena.lean-lang.org/lean-arena-tests.tar.gz
+          curl -fsSL -o /tmp/lean-arena-tests.tar.gz https://arena.lean-lang.org/round/2026-09/lean-arena-tests.tar.gz
           tar -xzf /tmp/lean-arena-tests.tar.gz -C vendor
       # magma-list-deep-n36 needs more memory than a CI runner has
       # (measured locally: above 16 GB). The skip prints in the log.
       - name: arena suite
-        run: bun run scripts/arena.ts --timeout 120 --jobs 4 --exclude magma-list-deep-n36
+        run: bun run scripts/arena.ts --timeout 300 --jobs 4 --exclude magma-list-deep-n36

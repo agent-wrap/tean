@@ -20,9 +20,9 @@ function mkArrow(a: Expr, b: Expr): Expr {
 function checkEqType(env: Environment): void {
   const eqInfo = env.find(eqName);
   if (eqInfo?.kind !== "induct")
-    throw new KernelError("universe", "failed to initialize quot module, environment does not have 'Eq' type");
+    throw new KernelError("quot", "failed to initialize quot module, environment does not have 'Eq' type");
   if (eqInfo.cv.lparams.length !== 1)
-    throw new KernelError("universe", "failed to initialize quot module, unexpected number of universe params at 'Eq' type");
+    throw new KernelError("quot", "failed to initialize quot module, unexpected number of universe params at 'Eq' type");
   if (eqInfo.ctors.length !== 1)
     throw new KernelError("quot", "failed to initialize quot module, unexpected number of constructors for 'Eq' type");
   const lctx = new LocalCtx();

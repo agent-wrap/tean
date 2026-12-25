@@ -10,6 +10,10 @@ import { type Hints, type DefinitionSafety} from "../kernel/env.ts";
 
 export class ParseError extends Error {}
 
+/** The file is in a version of the format this parser does not know. That
+ *  is no verdict on the proofs in it, so it is not a ParseError. */
+export class UnsupportedFormat extends Error {}
+
 // Exported declaration shapes, carrying all metadata for validation.
 
 interface ExpAxiom {
@@ -122,14 +126,27 @@ export interface ExportMeta {
 
 type Json = Record<string, unknown>;
 
+/** Every number in the format is an index or a count: never negative. */
 function asNum(v: unknown, what: string): number {
-  if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new ParseError(`expected integer for ${what}`);
+  if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) throw new ParseError(`expected a natural number for ${what}`);
   return v;
 }
 
+/** Lean strings are sequences of Unicode scalar values, so half of a
+ *  surrogate pair, which JSON can write as \ud800, is not one. */
 function asStr(v: unknown, what: string): string {
   if (typeof v !== "string") throw new ParseError(`expected string for ${what}`);
+  if (!v.isWellFormed()) throw new ParseError(`${what} is not a sequence of Unicode scalar values`);
   return v;
+}
+
+/** A numeral is written in decimal digits. `BigInt` alone would also take
+ *  "-1", "0x10" and "", and a kernel that reads -1 as a `Nat` proves
+ *  False: its successor is 0. */
+function asNatVal(v: unknown): bigint {
+  if (typeof v === "number") return BigInt(asNum(v, "natVal"));
+  if (!/^[0-9]+$/.test(asStr(v, "natVal"))) throw new ParseError("natVal is not a decimal numeral");
+  return BigInt(v as string);
 }
 
 function asBool(v: unknown, what: string): boolean {
@@ -207,6 +224,11 @@ export class ExportParser {
 
     if ("meta" in o) {
       this.meta = o["meta"] as ExportMeta;
+      const version = asStr(asObj(asObj(o["meta"], "meta")["format"], "format")["version"], "format version");
+      // 3.2 changed the rules along with the records: its inductive types
+      // carry flags that decide projections, eta and elimination.
+      if (!version.startsWith("3.1."))
+        throw new UnsupportedFormat(`export format ${version}; this checker reads format 3.1, written for Lean 4.34`);
       return null;
     }
     if ("in" in o) {
@@ -287,11 +309,7 @@ export class ExportParser {
       const p = asObj(o["proj"], "proj");
       return new Proj(this.getName(p["typeName"]), asNum(p["idx"], "proj idx"), this.getExpr(p["struct"]));
     }
-    if ("natVal" in o) {
-      const v = o["natVal"];
-      if (typeof v === "string" || typeof v === "number") return new Lit(BigInt(v));
-      throw new ParseError("natVal is not a string or number");
-    }
+    if ("natVal" in o) return new Lit(asNatVal(o["natVal"]));
     if ("strVal" in o) return new Lit(asStr(o["strVal"], "strVal"));
     if ("mdata" in o) {
       // The kernel ignores metadata. Unwrap at parse time.

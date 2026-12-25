@@ -246,42 +246,65 @@ export function hasLooseBVars(e: Expr): boolean {
 export function exprEq(a: Expr, b: Expr): boolean {
   if (a === b) return true;
   if (a.hash !== b.hash || a.kind !== b.kind) return false;
-  switch (a.kind) {
-    case ExprKind.BVar:
-      return a.idx === (b as BVar).idx;
-    case ExprKind.FVar:
-      return a.fid === (b as FVar).fid;
-    case ExprKind.Lit:
-      return a.val === (b as Lit).val;
-    case ExprKind.Sort:
-      return levelEq(a.level, (b as Sort).level);
-    case ExprKind.Const: {
-      const bc = b as Const;
-      return a.name === bc.name && levelListEq(a.levels, bc.levels);
-    }
-    case ExprKind.App: {
-      let ca: Expr = a;
-      let cb: Expr = b;
-      while (ca.kind === ExprKind.App && cb.kind === ExprKind.App) {
-        if (!exprEq(ca.arg, cb.arg)) return false;
-        ca = ca.fn;
-        cb = cb.fn;
+  return new EqualityWalk().eq(a, b);
+}
+
+/** One structural comparison. A long one remembers the pairs it found
+ *  equal, for the reason WalkMemo gives; an unequal pair ends the walk. */
+class EqualityWalk {
+  private steps = 0;
+  private readonly equal = new Map<Expr, Set<Expr>>();
+
+  eq(a: Expr, b: Expr): boolean {
+    if (a === b) return true;
+    if (a.hash !== b.hash || a.kind !== b.kind) return false;
+    if (++this.steps <= 64) return this.children(a, b);
+    let known = this.equal.get(a);
+    if (known?.has(b) === true) return true;
+    if (!this.children(a, b)) return false;
+    known ??= new Set();
+    this.equal.set(a, known.add(b));
+    return true;
+  }
+
+  private children(a: Expr, b: Expr): boolean {
+    switch (a.kind) {
+      case ExprKind.BVar:
+        return a.idx === (b as BVar).idx;
+      case ExprKind.FVar:
+        return a.fid === (b as FVar).fid;
+      case ExprKind.Lit:
+        return a.val === (b as Lit).val;
+      case ExprKind.Sort:
+        return levelEq(a.level, (b as Sort).level);
+      case ExprKind.Const: {
+        const bc = b as Const;
+        return a.name === bc.name && levelListEq(a.levels, bc.levels);
       }
-      if (ca.kind === ExprKind.App || cb.kind === ExprKind.App) return false;
-      return exprEq(ca, cb);
-    }
-    case ExprKind.Lam:
-    case ExprKind.Pi: {
-      const bb = b as Lam | Pi;
-      return exprEq(a.type, bb.type) && exprEq(a.body, bb.body);
-    }
-    case ExprKind.Let: {
-      const bl = b as Let;
-      return a.nondep === bl.nondep && exprEq(a.type, bl.type) && exprEq(a.value, bl.value) && exprEq(a.body, bl.body);
-    }
-    case ExprKind.Proj: {
-      const bp = b as Proj;
-      return a.structName === bp.structName && a.idx === bp.idx && exprEq(a.struct, bp.struct);
+      case ExprKind.App: {
+        let ca: Expr = a;
+        let cb: Expr = b;
+        while (ca.kind === ExprKind.App && cb.kind === ExprKind.App) {
+          if (!this.eq(ca.arg, cb.arg)) return false;
+          ca = ca.fn;
+          cb = cb.fn;
+        }
+        if (ca.kind === ExprKind.App || cb.kind === ExprKind.App) return false;
+        return this.eq(ca, cb);
+      }
+      case ExprKind.Lam:
+      case ExprKind.Pi: {
+        const bb = b as Lam | Pi;
+        return this.eq(a.type, bb.type) && this.eq(a.body, bb.body);
+      }
+      case ExprKind.Let: {
+        const bl = b as Let;
+        return a.nondep === bl.nondep && this.eq(a.type, bl.type) && this.eq(a.value, bl.value) && this.eq(a.body, bl.body);
+      }
+      case ExprKind.Proj: {
+        const bp = b as Proj;
+        return a.structName === bp.structName && a.idx === bp.idx && this.eq(a.struct, bp.struct);
+      }
     }
   }
 }
@@ -325,10 +348,38 @@ export function getAppArgs(e: Expr): [Expr, Expr[]] {
 // Loose bound variables: lift, instantiate, abstract
 // ---------------------------------------------------------------------------
 
+/**
+ * Remember the result of a walk per node and depth, but only once the walk
+ * is long enough to pay for the map. A file stores a repeated subterm
+ * once, so a term with 60 nodes can have 2^60 leaves, and a walk that
+ * forgets where it has been never finishes (arena: perf/shared-type-let).
+ */
+class WalkMemo {
+  private steps = 0;
+  private readonly byDepth = new Map<number, Map<Expr, Expr>>();
+
+  get(e: Expr, depth: number): Expr | undefined {
+    return ++this.steps > 64 ? this.byDepth.get(depth)?.get(e) : undefined;
+  }
+
+  set(e: Expr, depth: number, r: Expr): Expr {
+    if (this.steps > 64) {
+      let m = this.byDepth.get(depth);
+      if (m === undefined) this.byDepth.set(depth, (m = new Map<Expr, Expr>()));
+      m.set(e, r);
+    }
+    return r;
+  }
+}
+
 function liftLooseBVars(e: Expr, start: number, amount: number): Expr {
   if (amount === 0) return e;
+  const memo = new WalkMemo();
   const rec = (t: Expr, s: number): Expr => {
     if (t.looseBVarRange <= s) return t;
+    return memo.get(t, s) ?? memo.set(t, s, step(t, s));
+  };
+  const step = (t: Expr, s: number): Expr => {
     switch (t.kind) {
       case ExprKind.BVar:
         return t.idx >= s ? new BVar(t.idx + amount) : t;
@@ -559,8 +610,12 @@ export function abstractFVars(e: Expr, fvars: readonly FVar[]): Expr {
   const pos = new Map<number, number>();
   fvars.forEach((f, i) => pos.set(f.fid, i));
   const n = fvars.length;
+  const memo = new WalkMemo();
   const rec = (t: Expr, d: number): Expr => {
     if (!t.hasFVar) return t;
+    return memo.get(t, d) ?? memo.set(t, d, step(t, d));
+  };
+  const step = (t: Expr, d: number): Expr => {
     switch (t.kind) {
       case ExprKind.FVar: {
         const i = pos.get(t.fid);
@@ -740,29 +795,56 @@ export function cheapBetaReduce(e: Expr): Expr {
 // Printing, only for error messages and debugging
 // ---------------------------------------------------------------------------
 
+/** Messages stop here: a small shared term can print as gigabytes. */
+const MAX_PRINTED = 4000;
+
 export function exprToString(e: Expr): string {
-  switch (e.kind) {
-    case ExprKind.BVar:
-      return `#${e.idx}`;
-    case ExprKind.FVar:
-      return `fv!${e.userName}.${e.fid}`;
-    case ExprKind.Sort:
-      return `Sort(*)`;
-    case ExprKind.Const:
-      return e.name.toString();
-    case ExprKind.App: {
-      const [fn, args] = getAppArgs(e);
-      return `(${exprToString(fn)} ${args.map(exprToString).join(" ")})`;
+  let out = "";
+  const put = (...parts: (string | Expr)[]): void => {
+    for (const p of parts) {
+      if (out.length > MAX_PRINTED) return;
+      if (typeof p === "string") out += p;
+      else print(p);
     }
-    case ExprKind.Lam:
-      return `(fun ${e.binderName} : ${exprToString(e.type)} => ${exprToString(e.body)})`;
-    case ExprKind.Pi:
-      return `((${e.binderName} : ${exprToString(e.type)}) -> ${exprToString(e.body)})`;
-    case ExprKind.Let:
-      return `(let ${e.binderName} : ${exprToString(e.type)} := ${exprToString(e.value)}; ${exprToString(e.body)})`;
-    case ExprKind.Lit:
-      return typeof e.val === "bigint" ? e.val.toString() : JSON.stringify(e.val);
-    case ExprKind.Proj:
-      return `${exprToString(e.struct)}.${e.idx}`;
-  }
+  };
+  const print = (t: Expr): void => {
+    switch (t.kind) {
+      case ExprKind.BVar:
+        put(`#${t.idx}`);
+        return;
+      case ExprKind.FVar:
+        put(`fv!${t.userName}.${t.fid}`);
+        return;
+      case ExprKind.Sort:
+        put(`Sort(*)`);
+        return;
+      case ExprKind.Const:
+        put(t.name.toString());
+        return;
+      case ExprKind.App: {
+        const [fn, args] = getAppArgs(t);
+        put("(", fn);
+        for (const a of args) put(" ", a);
+        put(")");
+        return;
+      }
+      case ExprKind.Lam:
+        put(`(fun ${t.binderName} : `, t.type, " => ", t.body, ")");
+        return;
+      case ExprKind.Pi:
+        put(`((${t.binderName} : `, t.type, ") -> ", t.body, ")");
+        return;
+      case ExprKind.Let:
+        put(`(let ${t.binderName} : `, t.type, " := ", t.value, "; ", t.body, ")");
+        return;
+      case ExprKind.Lit:
+        put(typeof t.val === "bigint" ? t.val.toString() : JSON.stringify(t.val));
+        return;
+      case ExprKind.Proj:
+        put(t.struct, `.${t.idx}`);
+        return;
+    }
+  };
+  print(e);
+  return out.length > MAX_PRINTED ? `${out.slice(0, MAX_PRINTED)} ...` : out;
 }

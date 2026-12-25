@@ -20,43 +20,74 @@ divergences, because no input changes its verdict.
 
 ---
 
-## RED-NAT — literal arithmetic runs ungated inside lazy delta
+## T-LIT — a literal needs Lean's own `Nat` or `String`
 
-**What the C++ kernel does.** During lazy delta reduction, before
-unfolding either side, the kernel may try to evaluate a nat-literal
-operation. It guards that attempt on `!has_fvar` for *both* sides: if
-either term mentions a free variable, `reduce_nat` is not attempted and
-the loop goes on to unfold.
+**What the C++ kernel does.** It gives every numeral the type `Nat` and
+every string literal the type `String`, by name. It never asks what the
+constant with that name is.
 
-**What this checker does.** It attempts `reduceNat` on both sides
-unconditionally, with no `hasFVar` guard
-([`src/kernel/tc.ts`](../src/kernel/tc.ts), `lazyDeltaReduction`).
+**What this checker does.** It accepts a numeral only when `Nat` is
+`inductive Nat : Type | zero : Nat | succ : Nat → Nat`, and a string
+literal only when the term that literal stands for,
+`String.ofList (List.cons (Char.ofNat 97) List.nil)`, checks at type
+`String` ([`src/kernel/primitive.ts`](../src/kernel/primitive.ts)).
 
-**Why.** The C++ guard is a cost guard, not a soundness guard — it
-exists to avoid a pointless evaluation attempt on terms that obviously
-cannot be literals. But `hasFVar` is *syntactic*: a let-bound free
-variable makes the flag true while the term is definitionally closed and
-does reduce to a literal. On Lean's own prelude that gap is not
-academic. Checking `Char.ofOrdinal._proof_3` — an arithmetic certificate
-produced by a tactic — the guard sends `Nat.beq` down its unary
-recursive unfolding instead of its literal fast path, measured at
-roughly 4.3 × 10⁹ reduction steps descending from 2³². With the guard
-removed, the same declaration checks in about five seconds.
+**Why.** Lean ships its prelude, so inside Lean the assumption holds. A
+checker reads a file somebody else wrote. The file
+`def Nat : Prop := False` followed by `theorem boom : False := 0` is
+three lines, and until 2026-12-25 this checker accepted it.
 
-**Why it is sound.** `reduceNat` returns `null` unless *both* arguments
-reduce to literals. Attempting it on a term containing free variables
-can therefore only fail; it cannot produce a different answer, only the
-same answer sooner. Dropping the guard can make the checker slower on
-terms that genuinely never become literals, and that cost is paid in
-exchange for the case above.
+**Direction of risk.** Refuses more. Every file exported from Lean
+declares the real types and is unaffected: `init` and the local arena
+suite give the same verdicts with and without the check.
 
-**How it is checked.** The local arena suite (199 files, 127 accept /
-72 refuse) passes with the guard removed, as does the whole `init`
-corpus. See [`NOTEBOOK.md`](NOTEBOOK.md), 2026-10-16.
+---
 
-**Direction of risk.** Completeness-increasing and performance-affecting
-only. A term this checker reduces to a literal is one the C++ kernel
-would also reduce to that literal, had it tried.
+## RED-NAT — an operation is native only if the file defines it as Lean does
+
+**What the C++ kernel does.** It evaluates `Nat.add 2 3` with big
+integers because the constant is called `Nat.add`.
+
+**What this checker does.** When a file defines `Nat.add`, the checker
+tests the definition against the equations of addition, with variables
+for the arguments: `x + 0 = x` and `x + succ y = succ (x + y)`. The same
+is done for `sub`, `mul`, `pow`, `beq`, `ble`, `shiftLeft` and
+`shiftRight`, and for `land`, `lor` and `xor` through the truth table
+they hand to `Nat.bitwise`. No short list of equations captures `div`,
+`mod`, `gcd` and `bitwise`, so those must have the SHA-256 digest of Lean
+4.34.1's definition, taken over the definition and everything it
+mentions.
+
+**Why.** A file whose `Nat.add` always returns 0 can prove
+`Nat.add 2 2 = 0` by unfolding, and `Nat.add 2 2 = 4` by native
+evaluation. Together they give False. The arena has a test group for
+this, `bad-prelude/`; the official checker declines it.
+
+(Until 2026-12-25 this section listed a second difference: this checker
+tried native arithmetic on every comparison, where the C++ kernel first
+asks for terms without free variables. That was a workaround. The C++
+kernel lifts its own restriction for an argument marked `eagerReduce`,
+which this checker had not implemented. It does now, and the workaround
+is gone.)
+
+**Direction of risk.** An operation that fails its test is not refused.
+It unfolds like any definition, which is slower and gives the answer the
+file itself defines. The cost falls on exports from a Lean version whose
+`div`, `mod`, `gcd` or `bitwise` differs from 4.34.1:
+`scripts/primitive-digests.ts` prints the digests to add. The equations
+follow lean4lean's `Primitive.lean`.
+
+---
+
+## What is not a divergence: the Lean version
+
+This checker follows Lean 4.34.1. Lean 4.38, a release candidate on
+2026-12-25, changes the rules: inductive types carry flags that decide
+projections, eta and elimination, quotients of propositions are no
+longer propositions, theorems no longer unfold, and level equality is
+complete ([lean4#14977](https://github.com/leanprover/lean4/issues/14977)).
+Its exports use format 3.2. This checker declines them (exit code 2)
+instead of judging them by the old rules.
 
 ---
 
@@ -64,6 +95,5 @@ would also reduce to that literal, had it tried.
 
 [lean4lean](https://github.com/digama0/lean4lean), the Lean-in-Lean
 reimplementation, ships a `divergences.md` listing its own deliberate
-departures with the reasoning for each. The practice is worth copying:
-the alternative is a correspondence claim that is quietly false in
-places only its author knows about.
+departures with the reasoning for each. Its first entry is
+the check on primitive definitions described above.

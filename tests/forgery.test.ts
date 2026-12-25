@@ -32,7 +32,7 @@ const PAIRS: Pair[] = [
   { rule: "WF-IND-UNIV", refusal: "universe", alsoWeaken: ["WF-REC-DERIVE"] },
   { rule: "WF-REC-DERIVE", refusal: "exportMismatch", alsoWeaken: [] },
   { rule: "RED-K-GUARD", refusal: "typeMismatch", alsoWeaken: [] },
-  { rule: "WF-THM-PROP", refusal: "typeMismatch", alsoWeaken: [] },
+  { rule: "WF-THM-PROP", refusal: "thmNotProp", alsoWeaken: [] },
 ];
 
 describe("forgery gate: each named rule refuses its forgery, and a kernel without it accepts the file", () => {

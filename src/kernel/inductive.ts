@@ -68,9 +68,15 @@ function mkRecName(I: Name): Name {
 // Expression traversal helpers
 // ---------------------------------------------------------------------------
 
-/** Visit every subterm with its binder offset. Descend only when f returns true. */
+/** Visit every subterm with its binder offset, a shared one once per
+ *  offset. Descend only when f returns true. */
 function forEachExpr(e: Expr, f: (t: Expr, offset: number) => boolean): void {
+  const seen = new Map<number, Set<Expr>>();
   const rec = (t: Expr, offset: number): void => {
+    let here = seen.get(offset);
+    if (here === undefined) seen.set(offset, (here = new Set()));
+    if (here.has(t)) return;
+    here.add(t);
     if (!f(t, offset)) return;
     switch (t.kind) {
       case ExprKind.App:
@@ -99,23 +105,45 @@ function forEachExpr(e: Expr, f: (t: Expr, offset: number) => boolean): void {
 
 /** Return true when some subterm satisfies `p`. */
 function findExpr(e: Expr, p: (t: Expr) => boolean): boolean {
-  let found = false;
-  forEachExpr(e, (t) => {
-    if (found) return false;
-    if (p(t)) {
-      found = true;
-      return false;
+  const seen = new Set<Expr>();
+  const todo = [e];
+  while (todo.length > 0) {
+    const t = todo.pop()!;
+    if (seen.has(t)) continue;
+    seen.add(t);
+    if (p(t)) return true;
+    switch (t.kind) {
+      case ExprKind.App:
+        todo.push(t.arg, t.fn);
+        break;
+      case ExprKind.Lam:
+      case ExprKind.Pi:
+        todo.push(t.body, t.type);
+        break;
+      case ExprKind.Let:
+        todo.push(t.body, t.value, t.type);
+        break;
+      case ExprKind.Proj:
+        todo.push(t.struct);
+        break;
+      default:
+        break;
     }
-    return true;
-  });
-  return found;
+  }
+  return false;
 }
 
 /** Top-down replace: when f returns an expression, use it and do not descend. */
 function replaceExpr(e: Expr, f: (t: Expr) => Expr | null): Expr {
+  const memo = new Map<Expr, Expr>();
   const rec = (t: Expr): Expr => {
-    const r = f(t);
-    if (r !== null) return r;
+    const known = memo.get(t);
+    if (known !== undefined) return known;
+    const r = f(t) ?? step(t);
+    memo.set(t, r);
+    return r;
+  };
+  const step = (t: Expr): Expr => {
     switch (t.kind) {
       case ExprKind.App: {
         const fn = rec(t.fn);
@@ -162,7 +190,7 @@ function checkNoNestedAux(n: Name, e: Expr): void {
         (t.kind === ExprKind.Proj && nestedPrefix.isPrefixOf(t.structName)),
     )
   ) {
-    throw new KernelError("universe", `invalid declaration '${n}', it uses the reserved prefix '${nestedPrefix}'`);
+    throw new KernelError("inductive", `invalid declaration '${n}', it uses the reserved prefix '${nestedPrefix}'`);
   }
 }
 
@@ -184,7 +212,7 @@ function checkUniformIndOccs(d: InductiveDecl): void {
           ok = a.kind === ExprKind.BVar && a.idx === offset - 1 - i;
         }
         if (!ok)
-          throw new KernelError("universe", `invalid occurrence of datatype '${fn.name}' being declared: it must be applied to the parameters and universe levels of the mutual declaration`,
+          throw new KernelError("inductive", `invalid occurrence of datatype '${fn.name}' being declared: it must be applied to the parameters and universe levels of the mutual declaration`,
           );
         return false;
       });

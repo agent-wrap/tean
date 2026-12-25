@@ -15,6 +15,7 @@ export type KernelErrorCode =
   | "universe" // a universe-parameter problem
   | "unsafe" // a safe declaration reached unsafe or partial code
   | "invalidProjection" // the proj typing rules refused
+  | "literal" // a numeral or string without Lean's own Nat or String
   | "natLimit" // the kernel's Nat size bounds refused
   | "inductive" // the inductive declaration checks refused
   | "recursor" // recursor shape, derivation, or reduction refused

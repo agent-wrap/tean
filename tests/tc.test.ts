@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Name } from "../src/kernel/name.ts";
 import { Level, levelZero } from "../src/kernel/level.ts";
-import { Sort, Const, App, Lam, Pi, BVar, Lit, Proj, exprEq, instantiate1, consumeTypeAnnotations, type Expr } from "../src/kernel/expr.ts";
+import { Sort, Const, App, Lam, Pi, Let, BVar, Lit, Proj, exprEq, instantiate1, consumeTypeAnnotations, type Expr } from "../src/kernel/expr.ts";
 import { Environment } from "../src/kernel/env.ts";
 import { TypeChecker } from "../src/kernel/tc.ts";
 import { addInductive } from "../src/kernel/inductive.ts";
+import { noteDeclaration } from "../src/kernel/primitive.ts";
 
 const prop = new Sort(levelZero);
 const type0 = new Sort(Level.succRaw(levelZero));
@@ -29,6 +30,7 @@ function natEnv(): Environment {
       },
     ],
   });
+  noteDeclaration(env, nat);
   return env;
 }
 
@@ -206,5 +208,43 @@ describe("kernel naming conventions", () => {
       expect(exprEq(consumeTypeAnnotations(wrapped), nat)).toBe(true);
     }
     expect(exprEq(consumeTypeAnnotations(nat), nat)).toBe(true);
+  });
+});
+
+describe("eagerReduce", () => {
+  // let n := 2^64; (fun x : P (n + n) => x) arg,  where arg : P 2^65.
+  // Under the let, n is a free variable, so n + n is not evaluated,
+  // unless the argument is marked with eagerReduce.
+  const nat = Name.simple("Nat");
+  const natC = new Const(nat, []);
+  const P = new Const(Name.simple("P"), []);
+  const add = new Const(nat.str("add"), []);
+  const at = (n: Expr): Expr => new App(P, n);
+  const big = at(new Lit(2n ** 65n));
+  const h = new Const(Name.simple("h"), []);
+
+  function check(arg: Expr): Expr {
+    const env = natEnv();
+    const assume = (name: Name, type: Expr): void => {
+      env.addCore({ kind: "axiom", cv: { name, lparams: [], type }, isUnsafe: false });
+    };
+    const x = Name.simple("x");
+    assume(P.name, new Pi(x, "default", natC, prop));
+    assume(add.name, new Pi(x, "default", natC, new Pi(x, "default", natC, natC)));
+    env.nativeNatOps.add(add.name);
+    assume(h.name, big);
+    // eagerReduce : (a : Prop) -> a -> a
+    assume(Name.simple("eagerReduce"), new Pi(x, "default", prop, new Pi(x, "default", new BVar(0), new BVar(1))));
+    const sum = new App(new App(add, new BVar(0)), new BVar(0));
+    const body = new App(new Lam(x, "default", at(sum), new BVar(0)), arg);
+    return new TypeChecker(env).check(new Let(x, natC, new Lit(2n ** 64n), body, false), []);
+  }
+
+  test("marks an argument whose type may be evaluated under free variables", () => {
+    const marked = new App(new App(new Const(Name.simple("eagerReduce"), []), big), h);
+    expect(() => check(marked)).not.toThrow();
+  });
+  test("without the mark the same argument is refused", () => {
+    expect(() => check(h)).toThrow("application type mismatch");
   });
 });
